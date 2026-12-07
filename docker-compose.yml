@@ -1,0 +1,16 @@
+services:
+  server:
+    build: ./server
+    container_name: evs-iot-server
+    ports:
+      - "4000:4000"
+    restart: unless-stopped
+
+  client:
+    build: ./client
+    container_name: evs-dashboard-client
+    ports:
+      - "5173:80"
+    depends_on:
+      - server
+    restart: unless-stopped

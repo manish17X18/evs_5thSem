@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #dcd8ce;
+    color: #1c1917;
+  }
+}
+
+/* Warm cream scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #ece8de;
+}
+::-webkit-scrollbar-thumb {
+  background: #c7c1b4;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a39c8e;
+}
