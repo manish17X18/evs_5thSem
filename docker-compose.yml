@@ -4,13 +4,25 @@ services:
     container_name: evs-iot-server
     ports:
       - "4000:4000"
+    environment:
+      - PORT=4000
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     restart: unless-stopped
 
   client:
-    build: ./client
+    build:
+      context: ./client
+      args:
+        VITE_SOCKET_URL: http://localhost:4000
     container_name: evs-dashboard-client
     ports:
       - "5173:80"
     depends_on:
-      - server
+      server:
+        condition: service_healthy
     restart: unless-stopped

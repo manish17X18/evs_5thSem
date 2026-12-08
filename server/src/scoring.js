@@ -9,6 +9,14 @@ export const DEFAULT_WEIGHTS = {
   waste: 0.25,
 };
 
+export const THRESHOLDS = {
+  pm25: { warning: 75, critical: 115, unit: 'µg/m³', label: '> 75 µg/m³' },
+  gas_ppm: { warning: 800, critical: 1000, unit: 'ppm', label: '> 800 ppm' },
+  noise_db: { warning: 70, critical: 82, unit: 'dB', label: '> 70 dB' },
+  energy_kwh: { warning: 28, critical: 33, unit: 'kWh', label: '> 28 kWh' },
+  waste_fill_pct: { warning: 85, critical: 92, unit: '%', label: '> 85%' },
+};
+
 export function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
@@ -43,77 +51,101 @@ export function computeScores(readings, weights = DEFAULT_WEIGHTS) {
 
 /**
  * Evaluate threshold alert rules for a node's current readings.
- * Returns an array of alert objects for every breached threshold.
+ * Includes explicit parameter and threshold metadata for UI display & deduplication.
  */
-export function evaluateAlerts(nodeId, nodeName, readings, timestamp) {
+export function evaluateAlerts(nodeId, nodeName, readings, timestamp, thresholds = THRESHOLDS) {
   const alerts = [];
-  const makeId = (domain) =>
-    `${nodeId}-${domain}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const makeId = (param) =>
+    `${nodeId}-${param}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-  // Air: pm25 > 75 ug/m3 or gas_ppm > 800 ppm
-  if (readings.pm25 > 75 || readings.gas_ppm > 800) {
-    const pmBreach = readings.pm25 > 75;
+  const pmT = thresholds.pm25 || THRESHOLDS.pm25;
+  const gasT = thresholds.gas_ppm || THRESHOLDS.gas_ppm;
+  const noiseT = thresholds.noise_db || THRESHOLDS.noise_db;
+  const energyT = thresholds.energy_kwh || THRESHOLDS.energy_kwh;
+  const wasteT = thresholds.waste_fill_pct || THRESHOLDS.waste_fill_pct;
+
+  // Air: pm25 or gas_ppm
+  if (readings.pm25 > pmT.warning || readings.gas_ppm > gasT.warning) {
+    const pmBreach = readings.pm25 > pmT.warning;
     const severity =
-      readings.pm25 > 115 || readings.gas_ppm > 1000 ? 'critical' : 'warning';
+      readings.pm25 > pmT.critical || readings.gas_ppm > gasT.critical
+        ? 'critical'
+        : 'warning';
     const parts = [];
     if (pmBreach) parts.push(`PM2.5 at ${readings.pm25.toFixed(1)} µg/m³`);
-    if (readings.gas_ppm > 800) parts.push(`Gas/VOC at ${readings.gas_ppm.toFixed(0)} ppm`);
+    if (readings.gas_ppm > gasT.warning) {
+      parts.push(`Gas/VOC at ${readings.gas_ppm.toFixed(0)} ppm`);
+    }
 
     alerts.push({
       id: makeId('air'),
+      dedupKey: `${nodeId}:air`,
       nodeId,
       nodeName,
       domain: 'Air Quality',
+      parameter: pmBreach ? 'PM2.5' : 'Gas / VOC',
       severity,
       message: `Air pollutant threshold exceeded: ${parts.join(' & ')}`,
       value: pmBreach
         ? `${readings.pm25.toFixed(1)} µg/m³`
         : `${readings.gas_ppm.toFixed(0)} ppm`,
+      threshold: pmBreach ? `> ${pmT.warning} µg/m³` : `> ${gasT.warning} ppm`,
       timestamp,
     });
   }
 
-  // Noise: noise_db > 70 dB
-  if (readings.noise_db > 70) {
-    const severity = readings.noise_db > 82 ? 'critical' : 'warning';
+  // Noise
+  if (readings.noise_db > noiseT.warning) {
+    const severity = readings.noise_db > noiseT.critical ? 'critical' : 'warning';
     alerts.push({
       id: makeId('noise'),
+      dedupKey: `${nodeId}:noise`,
       nodeId,
       nodeName,
       domain: 'Noise Level',
+      parameter: 'Ambient Noise',
       severity,
-      message: `Ambient noise exceeded 70 dB threshold (${readings.noise_db.toFixed(1)} dB)`,
+      message: `Ambient noise exceeded ${noiseT.warning} dB threshold (${readings.noise_db.toFixed(1)} dB)`,
       value: `${readings.noise_db.toFixed(1)} dB`,
+      threshold: `> ${noiseT.warning} dB`,
       timestamp,
     });
   }
 
-  // Energy: energy_kwh > 28 kWh
-  if (readings.energy_kwh > 28) {
-    const severity = readings.energy_kwh > 33 ? 'critical' : 'warning';
+  // Energy
+  if (readings.energy_kwh > energyT.warning) {
+    const severity =
+      readings.energy_kwh > energyT.critical ? 'critical' : 'warning';
     alerts.push({
       id: makeId('energy'),
+      dedupKey: `${nodeId}:energy`,
       nodeId,
       nodeName,
       domain: 'Energy Load',
+      parameter: 'Power Load',
       severity,
-      message: `High power draw detected above 28 kWh (${readings.energy_kwh.toFixed(1)} kWh)`,
+      message: `High power draw detected above ${energyT.warning} kWh (${readings.energy_kwh.toFixed(1)} kWh)`,
       value: `${readings.energy_kwh.toFixed(1)} kWh`,
+      threshold: `> ${energyT.warning} kWh`,
       timestamp,
     });
   }
 
-  // Waste: waste_fill_pct > 85 %
-  if (readings.waste_fill_pct > 85) {
-    const severity = readings.waste_fill_pct >= 92 ? 'critical' : 'warning';
+  // Waste
+  if (readings.waste_fill_pct > wasteT.warning) {
+    const severity =
+      readings.waste_fill_pct >= wasteT.critical ? 'critical' : 'warning';
     alerts.push({
       id: makeId('waste'),
+      dedupKey: `${nodeId}:waste`,
       nodeId,
       nodeName,
       domain: 'Waste Bin',
+      parameter: 'Bin Fill Level',
       severity,
-      message: `Smart bin nearing capacity (>85%): ${readings.waste_fill_pct.toFixed(1)}% full`,
+      message: `Smart bin nearing capacity (>${wasteT.warning}%): ${readings.waste_fill_pct.toFixed(1)}% full`,
       value: `${readings.waste_fill_pct.toFixed(1)}%`,
+      threshold: `> ${wasteT.warning}%`,
       timestamp,
     });
   }

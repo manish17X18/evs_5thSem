@@ -1,14 +1,23 @@
 import React from 'react';
 import {
   Activity,
+  AlertOctagon,
+  Award,
   BarChart3,
   Bell,
+  Clock,
   Download,
+  FileSpreadsheet,
   FileText,
+  FlaskConical,
+  HeartPulse,
   Leaf,
   Lightbulb,
   Map,
   MapPin,
+  Settings,
+  ShieldAlert,
+  Target,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -30,13 +39,15 @@ export default function HeaderBar({
   onExportCSV,
   activeAlertCount = 0,
   pendingRecCount = 0,
+  unreadNotifCount = 0,
+  onOpenNotifications,
 }) {
   const formattedTime = lastUpdated
     ? new Date(lastUpdated).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      })
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
     : '--:--:--';
 
   const navItems = [
@@ -44,13 +55,17 @@ export default function HeaderBar({
     { id: 'map', label: 'Campus Map', icon: Map },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'alerts', label: 'Alerts', icon: Bell, badge: activeAlertCount },
-    {
-      id: 'recommendations',
-      label: 'Recommendations',
-      icon: Lightbulb,
-      badge: pendingRecCount,
-    },
+    { id: 'recommendations', label: 'Recommendations', icon: Lightbulb, badge: pendingRecCount },
     { id: 'reports', label: 'Reports', icon: FileText },
+    { id: 'leaderboard', label: 'Leaderboard', icon: Award },
+    { id: 'timeline', label: 'Timeline', icon: Clock },
+    { id: 'anomalies', label: 'Anomalies', icon: AlertOctagon },
+    { id: 'incidents', label: 'Incidents', icon: ShieldAlert },
+    { id: 'goals', label: 'Goals', icon: Target },
+    { id: 'whatif', label: 'What-If', icon: FlaskConical },
+    { id: 'export', label: 'Export', icon: FileSpreadsheet },
+    { id: 'admin', label: 'Admin', icon: Settings },
+    { id: 'health', label: 'System Health', icon: HeartPulse },
   ];
 
   return (
@@ -95,18 +110,17 @@ export default function HeaderBar({
             </div>
 
             <div
-              className={`flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-medium tabular-nums ${
-                isConnected
+              className={`flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-medium tabular-nums ${isConnected
                   ? 'border-emerald-600/60 bg-emerald-950/40 text-emerald-100'
                   : 'border-red-400/60 bg-red-950/60 text-red-100'
-              }`}
+                }`}
               title={`Last packet received at ${formattedTime}`}
             >
               {isConnected ? (
                 <>
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
                   <Wifi className="h-3.5 w-3.5 text-emerald-300" />
-                  <span>Live &bull; 3s sync</span>
+                  <span>Live</span>
                   <span className="hidden font-mono text-[11px] text-emerald-200 xl:inline">
                     ({formattedTime})
                   </span>
@@ -118,6 +132,22 @@ export default function HeaderBar({
                 </>
               )}
             </div>
+
+            {/* Notification Centre Trigger */}
+            <button
+              type="button"
+              onClick={onOpenNotifications}
+              aria-label="Open Notification Centre"
+              className="relative inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-700/70 bg-emerald-950/50 px-3 text-xs font-medium text-white transition hover:bg-emerald-900"
+            >
+              <Bell className="h-4 w-4 text-emerald-200" />
+              <span className="hidden sm:inline">Notifications</span>
+              {unreadNotifCount > 0 && (
+                <span className="rounded-full bg-red-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                  {unreadNotifCount}
+                </span>
+              )}
+            </button>
 
             <button
               type="button"
@@ -144,21 +174,19 @@ export default function HeaderBar({
               key={item.id}
               type="button"
               onClick={() => onSelectTab(item.id)}
-              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium transition sm:text-sm ${
-                isActive
+              className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition ${isActive
                   ? 'border-[#1B4332] text-[#1B4332]'
                   : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
-              }`}
+                }`}
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-3.5 w-3.5" />
               <span>{item.label}</span>
               {item.badge > 0 && (
                 <span
-                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                    item.id === 'alerts'
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${item.id === 'alerts'
                       ? 'bg-red-700 text-white'
                       : 'bg-amber-600 text-white'
-                  }`}
+                    }`}
                 >
                   {item.badge}
                 </span>

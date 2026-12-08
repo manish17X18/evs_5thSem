@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import HeaderBar from './components/HeaderBar';
+import NotificationDrawer from './components/NotificationDrawer';
 import GlobalAlertBanner from './components/GlobalAlertBanner';
 import CampusOverview from './components/CampusOverview';
 import SustainabilityHero from './components/SustainabilityHero';
@@ -9,6 +10,20 @@ import LiveTrendCharts from './components/LiveTrendCharts';
 import AlertsFeed from './components/AlertsFeed';
 import TelemetryTable from './components/TelemetryTable';
 import SimulationControls from './components/SimulationControls';
+import CampusMapPage from './components/CampusMapPage';
+import AlertsPage from './components/AlertsPage';
+import AnalyticsPage from './components/AnalyticsPage';
+import RecommendationsPage from './components/RecommendationsPage';
+import ReportsPage from './components/ReportsPage';
+import LeaderboardPage from './components/LeaderboardPage';
+import TimelinePage from './components/TimelinePage';
+import AnomaliesPage from './components/AnomaliesPage';
+import IncidentsPage from './components/IncidentsPage';
+import GoalsPage from './components/GoalsPage';
+import WhatIfPage from './components/WhatIfPage';
+import ExportPage from './components/ExportPage';
+import AdminConfigPage from './components/AdminConfigPage';
+import SystemHealthPage from './components/SystemHealthPage';
 import {
   DEFAULT_WEIGHTS,
   aggregateCampusAverage,
@@ -17,40 +32,42 @@ import {
 } from './utils/scoring';
 import { exportReadingsToCSV } from './utils/csvExport';
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000';
+const API_BASE = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000';
 const MAX_HISTORY_PER_NODE = 100;
 const CHART_POINTS = 25;
 
-/**
- * Merge incoming alerts into active alerts list, deduplicating by dedupKey (nodeId:domain)
- * so repeated 3s ticks update the existing alert's value/timestamp instead of spamming.
- */
-function mergeAlerts(prevAlerts, incomingAlerts) {
-  if (!incomingAlerts || incomingAlerts.length === 0) return prevAlerts;
-  const map = new Map();
-  for (const a of prevAlerts) {
-    map.set(a.dedupKey || `${a.nodeId}:${a.domain}`, a);
-  }
-  for (const a of incomingAlerts) {
-    map.set(a.dedupKey || `${a.nodeId}:${a.domain}`, a);
-  }
-  return Array.from(map.values())
-    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
-    .slice(0, 30);
-}
-
 export default function App() {
   const socketRef = useRef(null);
+  const [activeTab, setActiveTab] = useState('overview');
   const [isConnected, setIsConnected] = useState(false);
   const [selectedNode, setSelectedNode] = useState('all');
   const [latestNodes, setLatestNodes] = useState([]);
   const [historyMap, setHistoryMap] = useState({});
-  const [alerts, setAlerts] = useState([]);
+  const [activeAlerts, setActiveAlerts] = useState([]);
+  const [alertHistory, setAlertHistory] = useState([]);
+  const [activeRecommendations, setActiveRecommendations] = useState([]);
+  const [recommendationHistory, setRecommendationHistory] = useState([]);
+  const [anomalies, setAnomalies] = useState([]);
+  const [incidents, setIncidents] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [timeline, setTimeline] = useState([]);
+  const [goals, setGoals] = useState({
+    targetSustainabilityIndex: 75,
+    maxPm25: 40,
+    maxEnergyKwh: 18,
+    maxWasteFillPct: 60,
+  });
+  const [config, setConfig] = useState({
+    thresholds: null,
+    simulator: { tickIntervalMs: 3000, anomalyZThreshold: 2.2, running: true },
+    locations: [],
+  });
   const [lastUpdated, setLastUpdated] = useState(null);
   const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
 
   useEffect(() => {
-    const socket = io(SOCKET_URL, {
+    const socket = io(API_BASE, {
       transports: ['websocket', 'polling'],
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
@@ -63,15 +80,21 @@ export default function App() {
     const handleInitialState = (payload) => {
       if (payload?.nodes) setLatestNodes(payload.nodes);
       if (payload?.history) setHistoryMap(payload.history);
-      if (payload?.alerts?.length) {
-        setAlerts((prev) => mergeAlerts(prev, payload.alerts));
-      }
+      if (payload?.activeAlerts) setActiveAlerts(payload.activeAlerts);
+      if (payload?.alertHistory) setAlertHistory(payload.alertHistory);
+      if (payload?.activeRecommendations) setActiveRecommendations(payload.activeRecommendations);
+      if (payload?.recommendationHistory) setRecommendationHistory(payload.recommendationHistory);
+      if (payload?.anomalies) setAnomalies(payload.anomalies);
+      if (payload?.incidents) setIncidents(payload.incidents);
+      if (payload?.notifications) setNotifications(payload.notifications);
+      if (payload?.timeline) setTimeline(payload.timeline);
+      if (payload?.goals) setGoals(payload.goals);
+      if (payload?.config) setConfig(payload.config);
       if (payload?.timestamp) setLastUpdated(payload.timestamp);
     };
 
     const handleSensorUpdate = (payload) => {
       if (!payload?.nodes) return;
-
       setLatestNodes(payload.nodes);
       setLastUpdated(payload.timestamp || new Date().toISOString());
 
@@ -80,39 +103,62 @@ export default function App() {
         for (const packet of payload.nodes) {
           const existing = next[packet.nodeId] ? [...next[packet.nodeId]] : [];
           existing.push(packet);
-          if (existing.length > MAX_HISTORY_PER_NODE) {
-            existing.shift();
-          }
+          if (existing.length > MAX_HISTORY_PER_NODE) existing.shift();
           next[packet.nodeId] = existing;
         }
         return next;
       });
 
-      if (payload.reset) {
-        setAlerts([]);
-      } else if (payload.alerts?.length) {
-        setAlerts((prev) => mergeAlerts(prev, payload.alerts));
-      }
+      if (payload.activeAlerts) setActiveAlerts(payload.activeAlerts);
+      if (payload.alertHistory) setAlertHistory(payload.alertHistory);
+      if (payload.activeRecommendations) setActiveRecommendations(payload.activeRecommendations);
+      if (payload.recommendationHistory) setRecommendationHistory(payload.recommendationHistory);
+      if (payload.anomalies) setAnomalies(payload.anomalies);
+      if (payload.notifications) setNotifications(payload.notifications);
+      if (payload.timeline) setTimeline(payload.timeline);
+    };
+
+    const handleAlertsUpdated = (st) => {
+      if (st?.activeAlerts) setActiveAlerts(st.activeAlerts);
+      if (st?.alertHistory) setAlertHistory(st.alertHistory);
+    };
+    const handleRecsUpdated = (st) => {
+      if (st?.activeRecommendations) setActiveRecommendations(st.activeRecommendations);
+      if (st?.recommendationHistory) setRecommendationHistory(st.recommendationHistory);
     };
 
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('initial_state', handleInitialState);
     socket.on('sensor_update', handleSensorUpdate);
+    socket.on('alerts_updated', handleAlertsUpdated);
+    socket.on('recommendations_updated', handleRecsUpdated);
+    socket.on('notifications_updated', setNotifications);
+    socket.on('incidents_updated', setIncidents);
+    socket.on('timeline_updated', setTimeline);
+    socket.on('goals_updated', setGoals);
+    socket.on('config_updated', setConfig);
 
     return () => {
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
       socket.off('initial_state', handleInitialState);
       socket.off('sensor_update', handleSensorUpdate);
+      socket.off('alerts_updated', handleAlertsUpdated);
+      socket.off('recommendations_updated', handleRecsUpdated);
+      socket.off('notifications_updated', setNotifications);
+      socket.off('incidents_updated', setIncidents);
+      socket.off('timeline_updated', setTimeline);
+      socket.off('goals_updated', setGoals);
+      socket.off('config_updated', setConfig);
       socket.disconnect();
     };
   }, []);
 
-  const campusAverageData = useMemo(() => {
-    if (latestNodes.length === 0) return null;
-    return aggregateCampusAverage(latestNodes);
-  }, [latestNodes]);
+  const campusAverageData = useMemo(
+    () => (latestNodes.length > 0 ? aggregateCampusAverage(latestNodes) : null),
+    [latestNodes]
+  );
 
   const currentData = useMemo(() => {
     if (latestNodes.length === 0) return null;
@@ -120,15 +166,20 @@ export default function App() {
     return latestNodes.find((n) => n.nodeId === selectedNode) || campusAverageData;
   }, [latestNodes, selectedNode, campusAverageData]);
 
-  const campusAverageIndex = useMemo(() => {
-    if (!campusAverageData) return 0;
-    return calculateWeightedIndex(campusAverageData.scores, weights);
-  }, [campusAverageData, weights]);
+  const campusAverageIndex = useMemo(
+    () => (campusAverageData ? calculateWeightedIndex(campusAverageData.scores, weights) : 0),
+    [campusAverageData, weights]
+  );
 
-  const dynamicIndex = useMemo(() => {
-    if (!currentData) return 0;
-    return calculateWeightedIndex(currentData.scores, weights);
-  }, [currentData, weights]);
+  const dynamicIndex = useMemo(
+    () => (currentData ? calculateWeightedIndex(currentData.scores, weights) : 0),
+    [currentData, weights]
+  );
+
+  const unreadNotifCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
 
   const chartData = useMemo(() => {
     const formatTime = (ts) =>
@@ -139,8 +190,7 @@ export default function App() {
       });
 
     if (selectedNode !== 'all') {
-      const list = (historyMap[selectedNode] || []).slice(-CHART_POINTS);
-      return list.map((item) => ({
+      return (historyMap[selectedNode] || []).slice(-CHART_POINTS).map((item) => ({
         ...item,
         timeLabel: formatTime(item.timestamp),
       }));
@@ -175,7 +225,6 @@ export default function App() {
         waste_fill_pct: round2(avg.waste_fill_pct / n),
       });
     }
-
     return result;
   }, [historyMap, selectedNode]);
 
@@ -187,12 +236,125 @@ export default function App() {
     socketRef.current?.emit('reset_nodes');
   }, []);
 
-  const handleDismissAlert = useCallback((alertId) => {
-    setAlerts((prev) => prev.filter((a) => a.id !== alertId));
+  const handleAcknowledgeAlert = useCallback(async (alertId) => {
+    const res = await fetch(`${API_BASE}/api/alerts/${alertId}/acknowledge`, { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.activeAlerts) setActiveAlerts(data.activeAlerts);
+      if (data.alertHistory) setAlertHistory(data.alertHistory);
+    }
   }, []);
 
-  const handleClearAlerts = useCallback(() => {
-    setAlerts([]);
+  const handleResolveAlert = useCallback(async (alertId) => {
+    const res = await fetch(`${API_BASE}/api/alerts/${alertId}/resolve`, { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.activeAlerts) setActiveAlerts(data.activeAlerts);
+      if (data.alertHistory) setAlertHistory(data.alertHistory);
+    }
+  }, []);
+
+  const handleUpdateRecommendationStatus = useCallback(async (recId, status) => {
+    const res = await fetch(`${API_BASE}/api/recommendations/${recId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.activeRecommendations) setActiveRecommendations(data.activeRecommendations);
+      if (data.recommendationHistory) setRecommendationHistory(data.recommendationHistory);
+    }
+  }, []);
+
+  const handleMarkNotifRead = useCallback(async (id) => {
+    const res = await fetch(`${API_BASE}/api/notifications/${id}/read`, { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.notifications) setNotifications(data.notifications);
+    }
+  }, []);
+
+  const handleMarkAllNotifsRead = useCallback(async () => {
+    const res = await fetch(`${API_BASE}/api/notifications/read-all`, { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.notifications) setNotifications(data.notifications);
+    }
+  }, []);
+
+  const handleClearNotifs = useCallback(async () => {
+    const res = await fetch(`${API_BASE}/api/notifications`, { method: 'DELETE' });
+    if (res.ok) setNotifications([]);
+  }, []);
+
+  const handleCreateIncident = useCallback(async (payload) => {
+    const res = await fetch(`${API_BASE}/api/incidents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) return { error: data.message || 'Failed to submit incident.' };
+    if (data.incidents) setIncidents(data.incidents);
+    return { incident: data.incident };
+  }, []);
+
+  const handleUpdateIncidentStatus = useCallback(async (id, status) => {
+    const res = await fetch(`${API_BASE}/api/incidents/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.incidents) setIncidents(data.incidents);
+    }
+  }, []);
+
+  const handleSaveGoals = useCallback(async (nextGoals) => {
+    const res = await fetch(`${API_BASE}/api/goals`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(nextGoals),
+    });
+    const data = await res.json();
+    if (!res.ok) return { error: data.message || 'Failed to save goals.' };
+    if (data.goals) setGoals(data.goals);
+    return { goals: data.goals };
+  }, []);
+
+  const handleSaveThresholds = useCallback(async (nextThresholds) => {
+    const res = await fetch(`${API_BASE}/api/config/thresholds`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(nextThresholds),
+    });
+    const data = await res.json();
+    if (!res.ok) return { error: data.message || 'Failed to save thresholds.' };
+    return { thresholds: data.thresholds };
+  }, []);
+
+  const handleSaveSimulator = useCallback(async (nextSim) => {
+    const res = await fetch(`${API_BASE}/api/config/simulator`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(nextSim),
+    });
+    const data = await res.json();
+    if (!res.ok) return { error: data.message || 'Failed to save simulator config.' };
+    return { simulator: data.simulator };
+  }, []);
+
+  const handleSaveLocation = useCallback(async (nodeId, payload) => {
+    const res = await fetch(`${API_BASE}/api/config/locations/${nodeId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) return { error: data.message || 'Failed to update location.' };
+    return { location: data.location };
   }, []);
 
   const handleExportCSV = useCallback(
@@ -203,86 +365,206 @@ export default function App() {
     [historyMap, selectedNode]
   );
 
+  const handleViewNode = useCallback((nodeId) => {
+    setSelectedNode(nodeId);
+    setActiveTab('overview');
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <HeaderBar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
         selectedNode={selectedNode}
         onSelectNode={setSelectedNode}
         isConnected={isConnected}
         lastUpdated={lastUpdated}
         onExportCSV={() => handleExportCSV(selectedNode)}
+        activeAlertCount={activeAlerts.length}
+        pendingRecCount={activeRecommendations.length}
+        unreadNotifCount={unreadNotifCount}
+        onOpenNotifications={() => setNotifOpen(true)}
+      />
+
+      <NotificationDrawer
+        isOpen={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        notifications={notifications}
+        onMarkRead={handleMarkNotifRead}
+        onMarkAllRead={handleMarkAllNotifsRead}
+        onClearAll={handleClearNotifs}
       />
 
       <GlobalAlertBanner
-        alerts={alerts}
+        alerts={activeAlerts}
         selectedNode={selectedNode}
-        onViewNode={setSelectedNode}
-        onDismiss={handleDismissAlert}
+        onViewNode={handleViewNode}
+        onDismiss={handleAcknowledgeAlert}
       />
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6">
-        {/* Campus Overview: All 3 Locations */}
-        <CampusOverview
-          nodes={latestNodes}
-          selectedNode={selectedNode}
-          onSelectNode={setSelectedNode}
-          weights={weights}
-          alerts={alerts}
-        />
-
-        {/* Selected Location / Campus Analytics & Scorecards */}
-        <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-4">
-            <SustainabilityHero
-              indexScore={dynamicIndex}
-              campusAverageIndex={campusAverageIndex}
+        {activeTab === 'overview' && (
+          <>
+            <CampusOverview
+              nodes={latestNodes}
               selectedNode={selectedNode}
-              nodeLabel={currentData?.nodeName || 'Connecting to Digital Twin...'}
-              scores={currentData?.scores}
+              onSelectNode={setSelectedNode}
               weights={weights}
-              onWeightsChange={setWeights}
-              onResetWeights={() => setWeights(DEFAULT_WEIGHTS)}
+              alerts={activeAlerts}
             />
-          </div>
-          <div className="lg:col-span-8">
-            <DomainScorecards currentData={currentData} />
-          </div>
-        </section>
 
-        {/* Historical Trends (PM2.5, PM10, Noise, Energy, Waste) */}
-        <LiveTrendCharts
-          chartData={chartData}
-          selectedLocationLabel={currentData?.nodeName || 'All Nodes (Campus Average)'}
-        />
+            <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <div className="lg:col-span-4">
+                <SustainabilityHero
+                  indexScore={dynamicIndex}
+                  campusAverageIndex={campusAverageIndex}
+                  selectedNode={selectedNode}
+                  nodeLabel={currentData?.nodeName || 'Connecting to Digital Twin...'}
+                  scores={currentData?.scores}
+                  weights={weights}
+                  onWeightsChange={setWeights}
+                  onResetWeights={() => setWeights(DEFAULT_WEIGHTS)}
+                />
+              </div>
+              <div className="lg:col-span-8">
+                <DomainScorecards currentData={currentData} />
+              </div>
+            </section>
 
-        {/* Alert Management & Live Telemetry Log */}
-        <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <AlertsFeed
-              alerts={alerts}
+            <LiveTrendCharts
+              chartData={chartData}
+              selectedLocationLabel={currentData?.nodeName || 'All Nodes (Campus Average)'}
+            />
+
+            <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <div className="lg:col-span-5">
+                <AlertsFeed
+                  alerts={activeAlerts}
+                  selectedNode={selectedNode}
+                  onViewNode={setSelectedNode}
+                  onAcknowledge={handleAcknowledgeAlert}
+                  onResolve={handleResolveAlert}
+                  onOpenAlertsTab={() => setActiveTab('alerts')}
+                />
+              </div>
+              <div className="lg:col-span-7">
+                <TelemetryTable
+                  historyMap={historyMap}
+                  selectedNode={selectedNode}
+                  weights={weights}
+                  onExportCSV={handleExportCSV}
+                />
+              </div>
+            </section>
+
+            <SimulationControls
+              onTriggerAnomaly={handleTriggerAnomaly}
+              onResetNodes={handleResetNodes}
               selectedNode={selectedNode}
-              onViewNode={setSelectedNode}
-              onDismiss={handleDismissAlert}
-              onClearAll={handleClearAlerts}
+              isConnected={isConnected}
             />
-          </div>
-          <div className="lg:col-span-7">
-            <TelemetryTable
-              historyMap={historyMap}
-              selectedNode={selectedNode}
-              weights={weights}
-              onExportCSV={handleExportCSV}
-            />
-          </div>
-        </section>
+          </>
+        )}
 
-        {/* Separated Demo & Fault Injection Console */}
-        <SimulationControls
-          onTriggerAnomaly={handleTriggerAnomaly}
-          onResetNodes={handleResetNodes}
-          selectedNode={selectedNode}
-          isConnected={isConnected}
-        />
+        {activeTab === 'map' && (
+          <CampusMapPage
+            nodes={latestNodes}
+            alerts={activeAlerts}
+            weights={weights}
+            selectedNode={selectedNode}
+            onSelectNode={setSelectedNode}
+            onReturnToOverview={() => setActiveTab('overview')}
+          />
+        )}
+
+        {activeTab === 'analytics' && (
+          <AnalyticsPage historyMap={historyMap} latestNodes={latestNodes} />
+        )}
+
+        {activeTab === 'alerts' && (
+          <AlertsPage
+            activeAlerts={activeAlerts}
+            alertHistory={alertHistory}
+            onAcknowledge={handleAcknowledgeAlert}
+            onResolve={handleResolveAlert}
+            onViewNode={handleViewNode}
+          />
+        )}
+
+        {activeTab === 'recommendations' && (
+          <RecommendationsPage
+            activeRecommendations={activeRecommendations}
+            recommendationHistory={recommendationHistory}
+            onUpdateStatus={handleUpdateRecommendationStatus}
+          />
+        )}
+
+        {activeTab === 'reports' && (
+          <ReportsPage
+            latestNodes={latestNodes}
+            historyMap={historyMap}
+            activeAlerts={activeAlerts}
+            alertHistory={alertHistory}
+            activeRecommendations={activeRecommendations}
+            recommendationHistory={recommendationHistory}
+            weights={weights}
+          />
+        )}
+
+        {activeTab === 'leaderboard' && (
+          <LeaderboardPage
+            nodes={latestNodes}
+            historyMap={historyMap}
+            weights={weights}
+            onSelectNode={handleViewNode}
+          />
+        )}
+
+        {activeTab === 'timeline' && <TimelinePage events={timeline} />}
+
+        {activeTab === 'anomalies' && (
+          <AnomaliesPage
+            anomalies={anomalies}
+            zThreshold={config?.simulator?.anomalyZThreshold ?? 2.2}
+          />
+        )}
+
+        {activeTab === 'incidents' && (
+          <IncidentsPage
+            incidents={incidents}
+            onCreateIncident={handleCreateIncident}
+            onUpdateStatus={handleUpdateIncidentStatus}
+          />
+        )}
+
+        {activeTab === 'goals' && (
+          <GoalsPage
+            goals={goals}
+            latestNodes={latestNodes}
+            historyMap={historyMap}
+            weights={weights}
+            onSaveGoals={handleSaveGoals}
+          />
+        )}
+
+        {activeTab === 'whatif' && (
+          <WhatIfPage latestNodes={latestNodes} weights={weights} />
+        )}
+
+        {activeTab === 'export' && <ExportPage />}
+
+        {activeTab === 'admin' && (
+          <AdminConfigPage
+            config={config}
+            onSaveThresholds={handleSaveThresholds}
+            onSaveSimulator={handleSaveSimulator}
+            onSaveLocation={handleSaveLocation}
+          />
+        )}
+
+        {activeTab === 'health' && (
+          <SystemHealthPage isConnected={isConnected} lastUpdated={lastUpdated} />
+        )}
       </main>
     </div>
   );

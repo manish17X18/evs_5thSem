@@ -117,7 +117,7 @@ export class IoTSimulator {
    * Advance all 3 nodes by one simulation tick (3 seconds).
    * Returns { packets, alerts, timestamp }.
    */
-  tick(customTimestamp = null) {
+  tick(customTimestamp = null, thresholds = undefined) {
     this.tickCount += 1;
     const timestamp = customTimestamp || new Date().toISOString();
     const packets = [];
@@ -192,7 +192,8 @@ export class IoTSimulator {
         profile.nodeId,
         profile.nodeName,
         readingSnapshot,
-        timestamp
+        timestamp,
+        thresholds
       );
 
       const packet = {
@@ -282,5 +283,29 @@ export class IoTSimulator {
         waste: false,
       };
     }
+  }
+
+  getLocations() {
+    return Array.from(this.nodes.values()).map((s) => ({
+      nodeId: s.profile.nodeId,
+      nodeName: s.profile.nodeName,
+      zone: s.profile.zone,
+    }));
+  }
+
+  updateLocation(nodeId, { nodeName, zone }) {
+    const state = this.nodes.get(nodeId);
+    if (!state) return null;
+    if (typeof nodeName === 'string' && nodeName.trim().length >= 2) {
+      state.profile.nodeName = nodeName.trim();
+    }
+    if (typeof zone === 'string' && zone.trim().length >= 2) {
+      state.profile.zone = zone.trim();
+    }
+    return {
+      nodeId: state.profile.nodeId,
+      nodeName: state.profile.nodeName,
+      zone: state.profile.zone,
+    };
   }
 }

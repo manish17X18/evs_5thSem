@@ -1,5 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowUpRight, Bell, CheckCircle2, Filter, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Bell,
+  Check,
+  CheckCircle2,
+  Filter,
+} from 'lucide-react';
 import { formatNodeLabel } from '../utils/scoring';
 
 const SEVERITY_OPTIONS = ['all', 'critical', 'warning'];
@@ -9,8 +16,9 @@ export default function AlertsFeed({
   alerts,
   selectedNode,
   onViewNode,
-  onDismiss,
-  onClearAll,
+  onAcknowledge,
+  onResolve,
+  onOpenAlertsTab,
 }) {
   const [severityFilter, setSeverityFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -39,15 +47,13 @@ export default function AlertsFeed({
           )}
         </div>
 
-        {alerts.length > 0 && (
-          <button
-            type="button"
-            onClick={onClearAll}
-            className="text-xs font-medium text-slate-600 transition hover:text-slate-900"
-          >
-            Acknowledge All
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onOpenAlertsTab}
+          className="text-xs font-medium text-[#1B4332] hover:underline"
+        >
+          View History &rarr;
+        </button>
       </div>
 
       {/* Filters */}
@@ -90,16 +96,17 @@ export default function AlertsFeed({
             </p>
             <p className="mt-0.5 text-xs text-slate-500">
               {alerts.length === 0
-                ? 'No threshold breaches detected across any campus location.'
+                ? 'No active threshold breaches across any campus location.'
                 : 'Try clearing the severity or category filter.'}
             </p>
           </div>
         ) : (
           filteredAlerts.map((alert) => {
             const isCritical = alert.severity === 'critical';
+            const isAck = alert.status === 'Acknowledged';
             const nodeLabel = formatNodeLabel(alert.nodeId, alert.nodeName);
             const isViewingNode = selectedNode === alert.nodeId;
-            const timeStr = new Date(alert.timestamp).toLocaleTimeString([], {
+            const timeStr = new Date(alert.createdAt || alert.timestamp).toLocaleTimeString([], {
               hour: '2-digit',
               minute: '2-digit',
               second: '2-digit',
@@ -139,6 +146,11 @@ export default function AlertsFeed({
                         >
                           {alert.domain} &bull; {alert.severity}
                         </span>
+                        {isAck && (
+                          <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                            Acknowledged
+                          </span>
+                        )}
                       </div>
 
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-800">
@@ -171,15 +183,27 @@ export default function AlertsFeed({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onDismiss(alert.id)}
-                    title="Acknowledge / Dismiss"
-                    className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100"
-                  >
-                    <X className="h-3 w-3" />
-                    <span className="hidden sm:inline">Ack</span>
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {!isAck && (
+                      <button
+                        type="button"
+                        onClick={() => onAcknowledge(alert.id)}
+                        title="Acknowledge Alert"
+                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100"
+                      >
+                        <Check className="h-3 w-3" />
+                        <span className="hidden sm:inline">Ack</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onResolve(alert.id)}
+                      title="Resolve Alert"
+                      className="inline-flex items-center gap-1 rounded border border-[#1B4332] bg-[#1B4332] px-2 py-1 text-[11px] font-medium text-white transition hover:bg-emerald-900"
+                    >
+                      <span>Resolve</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );
