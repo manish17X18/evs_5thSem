@@ -3,6 +3,9 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
+ARG VITE_SOCKET_URL=http://localhost:4000
+ENV VITE_SOCKET_URL=$VITE_SOCKET_URL
+
 COPY package*.json ./
 RUN npm ci
 

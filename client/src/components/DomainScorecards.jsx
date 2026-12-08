@@ -1,5 +1,13 @@
 import React from 'react';
 import { Wind, Volume2, Zap, Trash2 } from 'lucide-react';
+import { getStatusInfo } from '../utils/scoring';
+
+function getBarColor(score) {
+  if (score >= 80) return 'bg-emerald-700';
+  if (score >= 60) return 'bg-amber-600';
+  if (score >= 40) return 'bg-orange-600';
+  return 'bg-red-700';
+}
 
 export default function DomainScorecards({ currentData }) {
   if (!currentData) return null;
@@ -12,13 +20,6 @@ export default function DomainScorecards({ currentData }) {
       title: 'Air Quality',
       score: scores.airScore,
       icon: Wind,
-      cardClass: 'bg-[#E6F2FA] border border-[#C3DDF2] border-t-4 border-t-[#2B6CB0]',
-      iconBg: 'bg-[#D3E8F7] text-[#1E4E8C] border-[#B2D4EF]',
-      titleColor: 'text-[#1E4E8C]',
-      scoreColor: 'text-[#1E4E8C]',
-      barTrack: 'bg-[#CBE1F2]',
-      barFill: 'bg-[#3182CE]',
-      dividerColor: 'border-[#CBE1F2]',
       primaryMetric: `${currentData.pm25.toFixed(1)} µg/m³`,
       primaryLabel: 'PM2.5 Concentration',
       details: [
@@ -32,13 +33,6 @@ export default function DomainScorecards({ currentData }) {
       title: 'Noise Level',
       score: scores.noiseScore,
       icon: Volume2,
-      cardClass: 'bg-[#FDF0E1] border border-[#F5D6B5] border-t-4 border-t-[#C05621]',
-      iconBg: 'bg-[#FAE2C7] text-[#9C4221] border-[#F2CBA0]',
-      titleColor: 'text-[#9C4221]',
-      scoreColor: 'text-[#9C4221]',
-      barTrack: 'bg-[#F5DEC4]',
-      barFill: 'bg-[#DD6B20]',
-      dividerColor: 'border-[#F2D7B8]',
       primaryMetric: `${currentData.noise_db.toFixed(1)} dB`,
       primaryLabel: 'Ambient Sound',
       details: [
@@ -52,13 +46,6 @@ export default function DomainScorecards({ currentData }) {
       title: 'Energy Consumption',
       score: scores.energyScore,
       icon: Zap,
-      cardClass: 'bg-[#EFEAF8] border border-[#D8CCF0] border-t-4 border-t-[#6B46C1]',
-      iconBg: 'bg-[#E2D9F3] text-[#553C9A] border-[#CBBCEB]',
-      titleColor: 'text-[#553C9A]',
-      scoreColor: 'text-[#553C9A]',
-      barTrack: 'bg-[#DDD3F0]',
-      barFill: 'bg-[#805AD5]',
-      dividerColor: 'border-[#DDD3F0]',
       primaryMetric: `${currentData.energy_kwh.toFixed(1)} kWh`,
       primaryLabel: 'Active Power Load',
       details: [
@@ -72,13 +59,6 @@ export default function DomainScorecards({ currentData }) {
       title: 'Waste Management',
       score: scores.wasteScore,
       icon: Trash2,
-      cardClass: 'bg-[#E3F5F1] border border-[#BFE8DF] border-t-4 border-t-[#2C7A7B]',
-      iconBg: 'bg-[#CFECE6] text-[#234E52] border-[#AEDFD5]',
-      titleColor: 'text-[#234E52]',
-      scoreColor: 'text-[#234E52]',
-      barTrack: 'bg-[#C7E8E1]',
-      barFill: 'bg-[#319795]',
-      dividerColor: 'border-[#C7E8E1]',
       primaryMetric: `${currentData.waste_fill_pct.toFixed(1)}%`,
       primaryLabel: 'Bin Fill Capacity',
       details: [
@@ -93,60 +73,61 @@ export default function DomainScorecards({ currentData }) {
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {cards.map((card) => {
         const Icon = card.icon;
+        const status = getStatusInfo(card.score);
         return (
           <div
             key={card.id}
-            className={`flex flex-col justify-between rounded-xl p-6 shadow-sm transition-shadow duration-200 hover:shadow-md ${card.cardClass}`}
+            className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3">
-                <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg border ${card.iconBg}`}
-                >
-                  <Icon className="h-5 w-5" />
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#1B4332]">
+                  <Icon className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 className={`text-sm font-bold ${card.titleColor}`}>{card.title}</h3>
-                  <p className="text-xs text-[#57534E]">{card.primaryLabel}</p>
+                  <h3 className="text-sm font-semibold text-slate-900">{card.title}</h3>
+                  <p className="text-xs text-slate-500">{card.primaryLabel}</p>
                 </div>
               </div>
 
               <div className="text-right tabular-nums">
-                <span className={`font-mono text-2xl font-bold ${card.scoreColor}`}>
+                <span className={`font-mono text-2xl font-bold ${status.textColor}`}>
                   {Math.round(card.score)}
                 </span>
-                <span className="ml-0.5 text-[11px] font-medium text-[#57534E]">/100</span>
+                <span className="ml-0.5 text-[11px] text-slate-400">/100</span>
               </div>
             </div>
 
             {/* Raw Primary Metric & Progress Bar */}
-            <div className="my-4">
-              <div className="mb-2 flex items-baseline justify-between">
-                <span className={`font-mono text-xl font-bold tabular-nums ${card.titleColor}`}>
+            <div className="my-3.5">
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <span className="font-mono text-lg font-semibold tabular-nums text-slate-900">
                   {card.primaryMetric}
                 </span>
-                <span className="text-[11px] font-medium text-[#57534E]">{card.thresholdNote}</span>
+                <span className="text-[11px] text-slate-500">{card.thresholdNote}</span>
               </div>
-              <div className={`h-2.5 w-full overflow-hidden rounded-full ${card.barTrack}`}>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
-                  className={`h-full rounded-full transition-all duration-300 ${card.barFill}`}
+                  className={`h-full rounded-full transition-all duration-300 ${getBarColor(
+                    card.score
+                  )}`}
                   style={{ width: `${Math.max(0, Math.min(100, card.score))}%` }}
                 />
               </div>
             </div>
 
             {/* Secondary Details */}
-            <div className={`grid grid-cols-2 gap-3 border-t pt-3 text-xs ${card.dividerColor}`}>
+            <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-2.5 text-xs">
               {card.details.map((d) => (
                 <div key={d.label} className="flex flex-col">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                  <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
                     {d.label}
                   </span>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-[#1C1917]">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-slate-800">
                     {d.value}
                   </span>
                 </div>

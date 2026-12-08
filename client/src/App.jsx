@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import HeaderBar from './components/HeaderBar';
 import GlobalAlertBanner from './components/GlobalAlertBanner';
+import CampusOverview from './components/CampusOverview';
 import SustainabilityHero from './components/SustainabilityHero';
 import DomainScorecards from './components/DomainScorecards';
 import LiveTrendCharts from './components/LiveTrendCharts';
@@ -19,6 +20,24 @@ import { exportReadingsToCSV } from './utils/csvExport';
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000';
 const MAX_HISTORY_PER_NODE = 100;
 const CHART_POINTS = 25;
+
+/**
+ * Merge incoming alerts into active alerts list, deduplicating by dedupKey (nodeId:domain)
+ * so repeated 3s ticks update the existing alert's value/timestamp instead of spamming.
+ */
+function mergeAlerts(prevAlerts, incomingAlerts) {
+  if (!incomingAlerts || incomingAlerts.length === 0) return prevAlerts;
+  const map = new Map();
+  for (const a of prevAlerts) {
+    map.set(a.dedupKey || `${a.nodeId}:${a.domain}`, a);
+  }
+  for (const a of incomingAlerts) {
+    map.set(a.dedupKey || `${a.nodeId}:${a.domain}`, a);
+  }
+  return Array.from(map.values())
+    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+    .slice(0, 30);
+}
 
 export default function App() {
   const socketRef = useRef(null);
@@ -38,36 +57,24 @@ export default function App() {
     });
     socketRef.current = socket;
 
-    socket.on('connect', () => {
-      setIsConnected(true);
-    });
+    const handleConnect = () => setIsConnected(true);
+    const handleDisconnect = () => setIsConnected(false);
 
-    socket.on('disconnect', () => {
-      setIsConnected(false);
-    });
-
-    socket.on('initial_state', (payload) => {
-      if (payload?.nodes) {
-        setLatestNodes(payload.nodes);
-      }
-      if (payload?.history) {
-        setHistoryMap(payload.history);
-      }
+    const handleInitialState = (payload) => {
+      if (payload?.nodes) setLatestNodes(payload.nodes);
+      if (payload?.history) setHistoryMap(payload.history);
       if (payload?.alerts?.length) {
-        setAlerts(payload.alerts.slice(0, 30));
+        setAlerts((prev) => mergeAlerts(prev, payload.alerts));
       }
-      if (payload?.timestamp) {
-        setLastUpdated(payload.timestamp);
-      }
-    });
+      if (payload?.timestamp) setLastUpdated(payload.timestamp);
+    };
 
-    socket.on('sensor_update', (payload) => {
+    const handleSensorUpdate = (payload) => {
       if (!payload?.nodes) return;
 
       setLatestNodes(payload.nodes);
       setLastUpdated(payload.timestamp || new Date().toISOString());
 
-      // Append incoming node packets into client ring buffer (max 100/node)
       setHistoryMap((prev) => {
         const next = { ...prev };
         for (const packet of payload.nodes) {
@@ -84,31 +91,45 @@ export default function App() {
       if (payload.reset) {
         setAlerts([]);
       } else if (payload.alerts?.length) {
-        setAlerts((prev) => [...payload.alerts, ...prev].slice(0, 30));
+        setAlerts((prev) => mergeAlerts(prev, payload.alerts));
       }
-    });
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('initial_state', handleInitialState);
+    socket.on('sensor_update', handleSensorUpdate);
 
     return () => {
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('initial_state', handleInitialState);
+      socket.off('sensor_update', handleSensorUpdate);
       socket.disconnect();
     };
   }, []);
 
-  // Derive active view data (Campus Average or specific node)
+  const campusAverageData = useMemo(() => {
+    if (latestNodes.length === 0) return null;
+    return aggregateCampusAverage(latestNodes);
+  }, [latestNodes]);
+
   const currentData = useMemo(() => {
     if (latestNodes.length === 0) return null;
-    if (selectedNode === 'all') {
-      return aggregateCampusAverage(latestNodes);
-    }
-    return latestNodes.find((n) => n.nodeId === selectedNode) || latestNodes[0];
-  }, [latestNodes, selectedNode]);
+    if (selectedNode === 'all') return campusAverageData;
+    return latestNodes.find((n) => n.nodeId === selectedNode) || campusAverageData;
+  }, [latestNodes, selectedNode, campusAverageData]);
 
-  // Dynamic Sustainability Index using live UI weights
+  const campusAverageIndex = useMemo(() => {
+    if (!campusAverageData) return 0;
+    return calculateWeightedIndex(campusAverageData.scores, weights);
+  }, [campusAverageData, weights]);
+
   const dynamicIndex = useMemo(() => {
     if (!currentData) return 0;
     return calculateWeightedIndex(currentData.scores, weights);
   }, [currentData, weights]);
 
-  // Build last 25 readings for Live Trend Charts
   const chartData = useMemo(() => {
     const formatTime = (ts) =>
       new Date(ts).toLocaleTimeString([], {
@@ -125,7 +146,6 @@ export default function App() {
       }));
     }
 
-    // Average across all nodes per tick index for Campus Average charts
     const nodeLists = Object.values(historyMap);
     if (nodeLists.length === 0) return [];
     const minLen = Math.min(...nodeLists.map((l) => l.length));
@@ -138,16 +158,18 @@ export default function App() {
       const avg = idxOffset.reduce(
         (acc, item) => {
           acc.pm25 += item.pm25;
+          acc.pm10 += item.pm10;
           acc.noise_db += item.noise_db;
           acc.energy_kwh += item.energy_kwh;
           acc.waste_fill_pct += item.waste_fill_pct;
           return acc;
         },
-        { pm25: 0, noise_db: 0, energy_kwh: 0, waste_fill_pct: 0 }
+        { pm25: 0, pm10: 0, noise_db: 0, energy_kwh: 0, waste_fill_pct: 0 }
       );
       result.push({
         timeLabel: formatTime(idxOffset[0].timestamp),
         pm25: round2(avg.pm25 / n),
+        pm10: round2(avg.pm10 / n),
         noise_db: round2(avg.noise_db / n),
         energy_kwh: round2(avg.energy_kwh / n),
         waste_fill_pct: round2(avg.waste_fill_pct / n),
@@ -157,47 +179,40 @@ export default function App() {
     return result;
   }, [historyMap, selectedNode]);
 
-  // Recent packets for Telemetry Table (most recent first)
-  const recentTelemetryPackets = useMemo(() => {
-    if (selectedNode !== 'all') {
-      return [...(historyMap[selectedNode] || [])].reverse().slice(0, 18);
-    }
-    const combined = Object.values(historyMap).flat();
-    combined.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-    return combined.slice(0, 18);
-  }, [historyMap, selectedNode]);
-
-  const handleTriggerAnomaly = (type, nodeId) => {
+  const handleTriggerAnomaly = useCallback((type, nodeId) => {
     socketRef.current?.emit('trigger_anomaly', { type, nodeId });
-  };
+  }, []);
 
-  const handleResetNodes = () => {
+  const handleResetNodes = useCallback(() => {
     socketRef.current?.emit('reset_nodes');
-  };
+  }, []);
 
-  const handleDismissAlert = (alertId) => {
+  const handleDismissAlert = useCallback((alertId) => {
     setAlerts((prev) => prev.filter((a) => a.id !== alertId));
-  };
+  }, []);
 
-  const handleClearAlerts = () => {
+  const handleClearAlerts = useCallback(() => {
     setAlerts([]);
-  };
+  }, []);
 
-  const handleExportCSV = () => {
-    exportReadingsToCSV(historyMap, selectedNode);
-  };
+  const handleExportCSV = useCallback(
+    (nodeOverride) => {
+      const target = typeof nodeOverride === 'string' ? nodeOverride : selectedNode;
+      exportReadingsToCSV(historyMap, target);
+    },
+    [historyMap, selectedNode]
+  );
 
   return (
-    <div className="min-h-screen bg-[#DCD8CE] text-[#1C1917]">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
       <HeaderBar
         selectedNode={selectedNode}
         onSelectNode={setSelectedNode}
         isConnected={isConnected}
         lastUpdated={lastUpdated}
-        onExportCSV={handleExportCSV}
+        onExportCSV={() => handleExportCSV(selectedNode)}
       />
 
-      {/* Global Top Notification Banner (decoupled from node filter) */}
       <GlobalAlertBanner
         alerts={alerts}
         selectedNode={selectedNode}
@@ -206,12 +221,24 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6">
-        {/* Row 1: Sustainability Index Hero + 4 Domain Scorecards */}
+        {/* Campus Overview: All 3 Locations */}
+        <CampusOverview
+          nodes={latestNodes}
+          selectedNode={selectedNode}
+          onSelectNode={setSelectedNode}
+          weights={weights}
+          alerts={alerts}
+        />
+
+        {/* Selected Location / Campus Analytics & Scorecards */}
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="lg:col-span-4">
             <SustainabilityHero
               indexScore={dynamicIndex}
+              campusAverageIndex={campusAverageIndex}
+              selectedNode={selectedNode}
               nodeLabel={currentData?.nodeName || 'Connecting to Digital Twin...'}
+              scores={currentData?.scores}
               weights={weights}
               onWeightsChange={setWeights}
               onResetWeights={() => setWeights(DEFAULT_WEIGHTS)}
@@ -222,10 +249,13 @@ export default function App() {
           </div>
         </section>
 
-        {/* Row 2: Live Trend Charts */}
-        <LiveTrendCharts chartData={chartData} />
+        {/* Historical Trends (PM2.5, PM10, Noise, Energy, Waste) */}
+        <LiveTrendCharts
+          chartData={chartData}
+          selectedLocationLabel={currentData?.nodeName || 'All Nodes (Campus Average)'}
+        />
 
-        {/* Row 3: Global Smart Alerts Feed & Recent Data Log */}
+        {/* Alert Management & Live Telemetry Log */}
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <AlertsFeed
@@ -237,11 +267,16 @@ export default function App() {
             />
           </div>
           <div className="lg:col-span-7">
-            <TelemetryTable packets={recentTelemetryPackets} weights={weights} />
+            <TelemetryTable
+              historyMap={historyMap}
+              selectedNode={selectedNode}
+              weights={weights}
+              onExportCSV={handleExportCSV}
+            />
           </div>
         </section>
 
-        {/* Bottom Panel: Simulation Controls */}
+        {/* Separated Demo & Fault Injection Console */}
         <SimulationControls
           onTriggerAnomaly={handleTriggerAnomaly}
           onResetNodes={handleResetNodes}

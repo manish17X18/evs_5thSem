@@ -22,40 +22,42 @@ export default function GlobalAlertBanner({
       role="alert"
       className={`border-b px-4 py-2.5 sm:px-6 ${
         isCritical
-          ? 'border-[#FEB2B2] bg-[#FDF2F2] text-[#9B2C2C]'
-          : 'border-[#F6E05E] bg-[#FEFCBF]/75 text-[#975A16]'
+          ? 'border-red-200 bg-red-50 text-red-900'
+          : 'border-amber-200 bg-amber-50 text-amber-900'
       }`}
     >
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
           <AlertTriangle
             className={`h-4 w-4 shrink-0 ${
-              isCritical ? 'text-[#C53030]' : 'text-[#D69E2E]'
+              isCritical ? 'text-red-700' : 'text-amber-700'
             }`}
           />
           <span
-            className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+            className={`rounded border bg-white px-2 py-0.5 font-mono text-[11px] font-semibold ${
               isCritical
-                ? 'border-[#FEB2B2] bg-[#FAF9F6] text-[#9B2C2C]'
-                : 'border-[#ECC94B] bg-[#FAF9F6] text-[#975A16]'
+                ? 'border-red-200 text-red-800'
+                : 'border-amber-200 text-amber-800'
             }`}
           >
             [{nodeLabel}]
           </span>
           <span
-            className={`rounded px-2 py-0.5 text-[11px] font-bold text-[#FAF9F6] ${
-              isCritical ? 'bg-[#C53030]' : 'bg-[#D69E2E]'
+            className={`rounded px-2 py-0.5 text-[11px] font-bold text-white ${
+              isCritical ? 'bg-red-700' : 'bg-amber-600'
             }`}
           >
             {primaryAlert.domain}{' '}
             {primaryAlert.severity === 'critical' ? 'Critical' : 'Warning'}:{' '}
             <span className="font-mono tabular-nums">{primaryAlert.value}</span>
           </span>
-          <span className="hidden text-xs opacity-90 md:inline">
-            &mdash; {primaryAlert.message}
-          </span>
+          {primaryAlert.threshold && (
+            <span className="hidden font-mono text-xs opacity-80 sm:inline">
+              (Threshold: {primaryAlert.threshold})
+            </span>
+          )}
           {remainingCount > 0 && (
-            <span className="rounded border border-[#E2DDD2] bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#1C1917]">
+            <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-700">
               +{remainingCount} more
             </span>
           )}
@@ -66,10 +68,10 @@ export default function GlobalAlertBanner({
             <button
               type="button"
               onClick={() => onViewNode(primaryAlert.nodeId)}
-              className={`inline-flex items-center gap-1 rounded-md border bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1 rounded border bg-white px-2.5 py-1 text-xs font-semibold transition ${
                 isCritical
-                  ? 'border-[#FEB2B2] text-[#C53030] hover:bg-[#FFF5F5]'
-                  : 'border-[#ECC94B] text-[#B7791F] hover:bg-[#FEFCBF]'
+                  ? 'border-red-200 text-red-800 hover:bg-red-100'
+                  : 'border-amber-200 text-amber-800 hover:bg-amber-100'
               }`}
             >
               <span>View Node</span>
@@ -80,7 +82,7 @@ export default function GlobalAlertBanner({
             type="button"
             onClick={() => onDismiss(primaryAlert.id)}
             aria-label="Dismiss notification"
-            className="rounded p-1 opacity-80 transition hover:bg-[#FAF9F6] hover:opacity-100"
+            className="rounded p-1 opacity-75 transition hover:bg-white/70 hover:opacity-100"
           >
             <X className="h-4 w-4" />
           </button>

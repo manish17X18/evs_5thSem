@@ -1,6 +1,9 @@
-import React from 'react';
-import { AlertTriangle, ArrowUpRight, Bell, CheckCircle2, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, ArrowUpRight, Bell, CheckCircle2, Filter, X } from 'lucide-react';
 import { formatNodeLabel } from '../utils/scoring';
+
+const SEVERITY_OPTIONS = ['all', 'critical', 'warning'];
+const CATEGORY_OPTIONS = ['all', 'Air Quality', 'Noise Level', 'Energy Load', 'Waste Bin'];
 
 export default function AlertsFeed({
   alerts,
@@ -9,16 +12,28 @@ export default function AlertsFeed({
   onDismiss,
   onClearAll,
 }) {
+  const [severityFilter, setSeverityFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+
+  const filteredAlerts = useMemo(() => {
+    return alerts.filter((a) => {
+      if (severityFilter !== 'all' && a.severity !== severityFilter) return false;
+      if (categoryFilter !== 'all' && a.domain !== categoryFilter) return false;
+      return true;
+    });
+  }, [alerts, severityFilter, categoryFilter]);
+
   return (
-    <div className="flex h-full flex-col rounded-xl border border-[#FEB2B2] bg-[#FDF2F2] p-6 shadow-sm">
-      <div className="mb-4 flex items-center justify-between">
+    <div className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-5">
+      {/* Header */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Bell className="h-4 w-4 text-[#C53030]" />
-          <h3 className="text-sm font-semibold text-[#742A2A]">
-            Active Alerts (All Campus Nodes)
+          <Bell className="h-4 w-4 text-slate-700" />
+          <h3 className="text-sm font-semibold text-slate-900">
+            Active Alerts (All Locations)
           </h3>
           {alerts.length > 0 && (
-            <span className="rounded-md bg-[#C53030] px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-[#FAF9F6]">
+            <span className="rounded bg-red-700 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white">
               {alerts.length}
             </span>
           )}
@@ -28,24 +43,59 @@ export default function AlertsFeed({
           <button
             type="button"
             onClick={onClearAll}
-            className="text-xs font-semibold text-[#9B2C2C] transition hover:text-[#742A2A]"
+            className="text-xs font-medium text-slate-600 transition hover:text-slate-900"
           >
             Acknowledge All
           </button>
         )}
       </div>
 
-      <div className="flex-1 space-y-2.5 overflow-y-auto pr-1" style={{ maxHeight: '340px' }}>
-        {alerts.length === 0 ? (
-          <div className="flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-[#C6E5D3] bg-[#F4FAF6] p-4 text-center">
-            <CheckCircle2 className="mb-2 h-6 w-6 text-[#2D6A4F]" />
-            <p className="text-sm font-semibold text-[#1B4332]">All Systems Nominal</p>
-            <p className="mt-0.5 text-xs text-[#2D6A4F]">
-              No threshold breaches detected across any campus node.
+      {/* Filters */}
+      <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
+        <Filter className="h-3.5 w-3.5 text-slate-400" />
+        <select
+          aria-label="Filter alerts by severity"
+          value={severityFilter}
+          onChange={(e) => setSeverityFilter(e.target.value)}
+          className="h-7 rounded border border-slate-200 bg-slate-50 px-2 text-[11px] font-medium text-slate-700 focus:border-[#1B4332] focus:outline-none"
+        >
+          {SEVERITY_OPTIONS.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt === 'all' ? 'All Severities' : opt.charAt(0).toUpperCase() + opt.slice(1)}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter alerts by category"
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="h-7 rounded border border-slate-200 bg-slate-50 px-2 text-[11px] font-medium text-slate-700 focus:border-[#1B4332] focus:outline-none"
+        >
+          {CATEGORY_OPTIONS.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt === 'all' ? 'All Categories' : opt}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Alert List */}
+      <div className="flex-1 space-y-2.5 overflow-y-auto pr-1" style={{ maxHeight: '320px' }}>
+        {filteredAlerts.length === 0 ? (
+          <div className="flex h-44 flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-center">
+            <CheckCircle2 className="mb-2 h-6 w-6 text-emerald-700" />
+            <p className="text-sm font-medium text-slate-800">
+              {alerts.length === 0 ? 'All Systems Nominal' : 'No Matching Alerts'}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {alerts.length === 0
+                ? 'No threshold breaches detected across any campus location.'
+                : 'Try clearing the severity or category filter.'}
             </p>
           </div>
         ) : (
-          alerts.map((alert) => {
+          filteredAlerts.map((alert) => {
             const isCritical = alert.severity === 'critical';
             const nodeLabel = formatNodeLabel(alert.nodeId, alert.nodeName);
             const isViewingNode = selectedNode === alert.nodeId;
@@ -58,49 +108,60 @@ export default function AlertsFeed({
             return (
               <div
                 key={alert.id}
-                className={`rounded-lg border p-3.5 ${
+                className={`rounded-lg border p-3 ${
                   isCritical
-                    ? 'border-[#FEB2B2] bg-[#FFF5F5]'
-                    : 'border-[#F6E05E] bg-[#FEFCBF]/55'
+                    ? 'border-red-200 bg-red-50/70'
+                    : 'border-amber-200 bg-amber-50/70'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2.5">
                     <AlertTriangle
                       className={`mt-0.5 h-4 w-4 shrink-0 ${
-                        isCritical ? 'text-[#C53030]' : 'text-[#B7791F]'
+                        isCritical ? 'text-red-700' : 'text-amber-700'
                       }`}
                     />
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                          className={`rounded border bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
                             isCritical
-                              ? 'border-[#FEB2B2] bg-[#FAF9F6] text-[#9B2C2C]'
-                              : 'border-[#ECC94B] bg-[#FAF9F6] text-[#975A16]'
+                              ? 'border-red-200 text-red-800'
+                              : 'border-amber-200 text-amber-800'
                           }`}
                         >
                           [{nodeLabel}]
                         </span>
                         <span
-                          className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FAF9F6] ${
-                            isCritical ? 'bg-[#C53030]' : 'bg-[#D69E2E]'
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ${
+                            isCritical ? 'bg-red-700' : 'bg-amber-600'
                           }`}
                         >
-                          {alert.domain} {isCritical ? 'Critical' : 'Warning'}:{' '}
-                          <span className="font-mono tabular-nums">{alert.value}</span>
+                          {alert.domain} &bull; {alert.severity}
                         </span>
                       </div>
 
-                      <p className="mt-1.5 text-xs text-[#1C1917]">{alert.message}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-800">
+                        <span>
+                          <strong>{alert.parameter || alert.domain}:</strong>{' '}
+                          <span className="font-mono font-semibold tabular-nums">
+                            {alert.value}
+                          </span>
+                        </span>
+                        {alert.threshold && (
+                          <span className="font-mono text-[11px] text-slate-500">
+                            Threshold: {alert.threshold}
+                          </span>
+                        )}
+                      </div>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-[#57534E]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                         <span className="font-mono tabular-nums">{timeStr}</span>
                         {!isViewingNode && (
                           <button
                             type="button"
                             onClick={() => onViewNode(alert.nodeId)}
-                            className="inline-flex items-center gap-0.5 font-semibold text-[#1B4332] underline decoration-[#74C69D] underline-offset-2 transition hover:text-[#2D6A4F]"
+                            className="inline-flex items-center gap-0.5 font-semibold text-[#1B4332] underline decoration-emerald-600/50 underline-offset-2 transition hover:text-emerald-800"
                           >
                             <span>View Node</span>
                             <ArrowUpRight className="h-3 w-3" />
@@ -113,8 +174,8 @@ export default function AlertsFeed({
                   <button
                     type="button"
                     onClick={() => onDismiss(alert.id)}
-                    title="Dismiss / Acknowledge"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#E2DDD2] bg-[#FAF9F6] px-2 py-1 text-[11px] font-medium text-[#1C1917] transition hover:bg-[#F3F2EE]"
+                    title="Acknowledge / Dismiss"
+                    className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100"
                   >
                     <X className="h-3 w-3" />
                     <span className="hidden sm:inline">Ack</span>

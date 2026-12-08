@@ -10,19 +10,14 @@ export function clamp(val, min, max) {
 }
 
 export function round2(val) {
-  return Math.round(valueOrZero(val) * 100) / 100;
-}
-
-function valueOrZero(v) {
-  return Number.isFinite(v) ? v : 0;
+  return Math.round((Number.isFinite(val) ? val : 0) * 100) / 100;
 }
 
 /**
- * Format node ID + name consistently for alert badges and labels.
- * Example: node-3 + "Cafeteria & Hostel" -> "Node-03: Cafeteria & Hostel"
+ * Format node ID + name consistently for badges and headers.
  */
 export function formatNodeLabel(nodeId, nodeName) {
-  if (!nodeId) return nodeName || 'Unknown Node';
+  if (!nodeId) return nodeName || 'Unknown Location';
   const match = String(nodeId).match(/node-(\d+)/i);
   if (match) {
     const padded = match[1].padStart(2, '0');
@@ -32,8 +27,7 @@ export function formatNodeLabel(nodeId, nodeName) {
 }
 
 /**
- * Recompute Sustainability Index dynamically using user-adjusted UI weights.
- * Automatically normalizes weights if their sum differs from 1.0 so the index remains 0-100.
+ * Recompute Sustainability Index dynamically using UI weights.
  */
 export function calculateWeightedIndex(scores, weights = DEFAULT_WEIGHTS) {
   if (!scores) return 0;
@@ -51,31 +45,58 @@ export function calculateWeightedIndex(scores, weights = DEFAULT_WEIGHTS) {
 }
 
 /**
- * Rich matte status classification for Sustainability Index:
- * Optimal >= 80 (#1B4332 / #2D6A4F), Moderate 60-79 (#C05621 / #DD6B20), Critical < 60 (#C53030)
+ * Compute per-domain weighted contribution (points out of 100) to the Sustainability Index.
+ */
+export function calculateDomainContributions(scores, weights = DEFAULT_WEIGHTS) {
+  if (!scores) {
+    return { air: 0, noise: 0, energy: 0, waste: 0 };
+  }
+  const totalWeight = weights.air + weights.noise + weights.energy + weights.waste;
+  if (totalWeight <= 0) {
+    return { air: 0, noise: 0, energy: 0, waste: 0 };
+  }
+  return {
+    air: round2((weights.air / totalWeight) * scores.airScore),
+    noise: round2((weights.noise / totalWeight) * scores.noiseScore),
+    energy: round2((weights.energy / totalWeight) * scores.energyScore),
+    waste: round2((weights.waste / totalWeight) * scores.wasteScore),
+  };
+}
+
+/**
+ * Institutional status classification:
+ * Good >= 80, Moderate 60-79, Poor 40-59, Critical < 40
  */
 export function getStatusInfo(indexValue) {
   if (indexValue >= 80) {
     return {
-      label: 'Optimal',
-      badgeClass: 'bg-[#2D6A4F] text-[#FAF9F6] border-[#1B4332]',
-      strokeColor: '#2D6A4F',
-      textColor: 'text-[#1B4332]',
+      label: 'Good',
+      badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      strokeColor: '#15803D',
+      textColor: 'text-emerald-700',
     };
   }
   if (indexValue >= 60) {
     return {
       label: 'Moderate',
-      badgeClass: 'bg-[#DD6B20] text-[#FAF9F6] border-[#C05621]',
-      strokeColor: '#DD6B20',
-      textColor: 'text-[#9C4221]',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      strokeColor: '#B45309',
+      textColor: 'text-amber-700',
+    };
+  }
+  if (indexValue >= 40) {
+    return {
+      label: 'Poor',
+      badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
+      strokeColor: '#C2410C',
+      textColor: 'text-orange-700',
     };
   }
   return {
     label: 'Critical',
-    badgeClass: 'bg-[#C53030] text-[#FAF9F6] border-[#9B2C2C]',
-    strokeColor: '#C53030',
-    textColor: 'text-[#C53030]',
+    badgeClass: 'bg-red-50 text-red-800 border-red-200',
+    strokeColor: '#B91C1C',
+    textColor: 'text-red-700',
   };
 }
 

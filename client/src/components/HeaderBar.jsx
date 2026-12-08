@@ -1,5 +1,17 @@
 import React from 'react';
-import { Download, Leaf, MapPin, Wifi, WifiOff } from 'lucide-react';
+import {
+  Activity,
+  BarChart3,
+  Bell,
+  Download,
+  FileText,
+  Leaf,
+  Lightbulb,
+  Map,
+  MapPin,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 
 const NODE_OPTIONS = [
   { value: 'all', label: 'All Nodes (Campus Average)' },
@@ -9,11 +21,15 @@ const NODE_OPTIONS = [
 ];
 
 export default function HeaderBar({
+  activeTab,
+  onSelectTab,
   selectedNode,
   onSelectNode,
   isConnected,
   lastUpdated,
   onExportCSV,
+  activeAlertCount = 0,
+  pendingRecCount = 0,
 }) {
   const formattedTime = lastUpdated
     ? new Date(lastUpdated).toLocaleTimeString([], {
@@ -23,85 +39,134 @@ export default function HeaderBar({
       })
     : '--:--:--';
 
+  const navItems = [
+    { id: 'overview', label: 'Overview', icon: Activity },
+    { id: 'map', label: 'Campus Map', icon: Map },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'alerts', label: 'Alerts', icon: Bell, badge: activeAlertCount },
+    {
+      id: 'recommendations',
+      label: 'Recommendations',
+      icon: Lightbulb,
+      badge: pendingRecCount,
+    },
+    { id: 'reports', label: 'Reports', icon: FileText },
+  ];
+
   return (
-    <header className="sticky top-0 z-30 border-b border-[#163829] bg-gradient-to-r from-[#1B4332] to-[#2D6A4F] text-[#FAF9F6] shadow-sm">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 py-3.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-        {/* Brand & Title */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#74C69D]/40 bg-[#1B4332]/70 text-[#B7E4C7]">
-            <Leaf className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-base font-semibold tracking-tight text-[#FAF9F6] sm:text-lg">
-                Smart Environmental Monitoring Dashboard
-              </h1>
-              <span className="hidden rounded-md border border-[#74C69D]/40 bg-[#1B4332]/60 px-2 py-0.5 font-mono text-[11px] font-medium text-[#D8F3DC] sm:inline-block">
-                BCS506 Digital Twin
-              </span>
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+      {/* Top Bar */}
+      <div className="bg-[#1B4332] text-white">
+        <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-700/60 bg-emerald-900/50 text-emerald-200">
+              <Leaf className="h-5 w-5" />
             </div>
-            <p className="text-xs text-[#D8F3DC]/85">
-              Real-Time Virtual IoT Telemetry &amp; Sustainable Campus Analytics
-            </p>
-          </div>
-        </div>
-
-        {/* Controls */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Node Filter Dropdown */}
-          <div className="relative flex items-center">
-            <MapPin className="pointer-events-none absolute left-2.5 h-4 w-4 text-[#B7E4C7]" />
-            <select
-              aria-label="Filter IoT Node"
-              value={selectedNode}
-              onChange={(e) => onSelectNode(e.target.value)}
-              className="h-9 cursor-pointer rounded-lg border border-[#74C69D]/45 bg-[#1B4332]/80 pl-8 pr-7 text-xs font-medium text-[#FAF9F6] transition hover:border-[#95D5B2] focus:border-[#B7E4C7] focus:outline-none sm:text-sm"
-            >
-              {NODE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value} className="bg-[#1B4332] text-[#FAF9F6]">
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Live Latency Indicator */}
-          <div
-            className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium tabular-nums ${
-              isConnected
-                ? 'border-[#74C69D]/50 bg-[#1B4332]/75 text-[#D8F3DC]'
-                : 'border-[#FEB2B2]/60 bg-[#742A2A]/80 text-[#FED7D7]'
-            }`}
-            title={`Last packet received at ${formattedTime}`}
-          >
-            {isConnected ? (
-              <>
-                <span className="h-2 w-2 rounded-full bg-[#74C69D]" />
-                <Wifi className="h-3.5 w-3.5 text-[#B7E4C7]" />
-                <span>Live &bull; &lt; 5s sync</span>
-                <span className="hidden font-mono text-[11px] text-[#B7E4C7] xl:inline">
-                  ({formattedTime})
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-base font-semibold tracking-tight text-white sm:text-lg">
+                  Smart Environmental Monitoring Platform
+                </h1>
+                <span className="hidden rounded border border-emerald-700/60 bg-emerald-900/40 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-100 sm:inline-block">
+                  BCS506 Digital Twin
                 </span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3.5 w-3.5 text-[#FEB2B2]" />
-                <span>Disconnected</span>
-              </>
-            )}
+              </div>
+              <p className="text-xs text-emerald-100/80">
+                Virtual IoT Telemetry &amp; Sustainable Campus Intelligence
+              </p>
+            </div>
           </div>
 
-          {/* Export CSV Button */}
-          <button
-            type="button"
-            onClick={onExportCSV}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#74C69D]/45 bg-[#1B4332]/80 px-3.5 text-xs font-medium text-[#FAF9F6] transition hover:bg-[#1B4332] focus:outline-none sm:text-sm"
-          >
-            <Download className="h-4 w-4 text-[#B7E4C7]" />
-            <span>Export CSV</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex items-center">
+              <MapPin className="pointer-events-none absolute left-2.5 h-4 w-4 text-emerald-200" />
+              <select
+                aria-label="Filter Monitoring Location"
+                value={selectedNode}
+                onChange={(e) => onSelectNode(e.target.value)}
+                className="h-9 cursor-pointer rounded-md border border-emerald-700/70 bg-emerald-950/50 pl-8 pr-7 text-xs font-medium text-white transition hover:border-emerald-500 focus:border-emerald-400 focus:outline-none sm:text-sm"
+              >
+                {NODE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value} className="bg-[#1B4332] text-white">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div
+              className={`flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-medium tabular-nums ${
+                isConnected
+                  ? 'border-emerald-600/60 bg-emerald-950/40 text-emerald-100'
+                  : 'border-red-400/60 bg-red-950/60 text-red-100'
+              }`}
+              title={`Last packet received at ${formattedTime}`}
+            >
+              {isConnected ? (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <Wifi className="h-3.5 w-3.5 text-emerald-300" />
+                  <span>Live &bull; 3s sync</span>
+                  <span className="hidden font-mono text-[11px] text-emerald-200 xl:inline">
+                    ({formattedTime})
+                  </span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3.5 w-3.5 text-red-300" />
+                  <span>Reconnecting...</span>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onExportCSV}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-700/70 bg-emerald-950/50 px-3 text-xs font-medium text-white transition hover:bg-emerald-900 focus:outline-none sm:text-sm"
+            >
+              <Download className="h-4 w-4 text-emerald-200" />
+              <span>Export CSV</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Navigation Tabs */}
+      <nav
+        aria-label="Primary Navigation"
+        className="mx-auto flex max-w-[1440px] items-center gap-1 overflow-x-auto px-4 sm:px-6"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectTab(item.id)}
+              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium transition sm:text-sm ${
+                isActive
+                  ? 'border-[#1B4332] text-[#1B4332]'
+                  : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{item.label}</span>
+              {item.badge > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                    item.id === 'alerts'
+                      ? 'bg-red-700 text-white'
+                      : 'bg-amber-600 text-white'
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
     </header>
   );
 }
