@@ -13,6 +13,8 @@ import {
   HeartPulse,
   Leaf,
   Lightbulb,
+  Lock,
+  LogOut,
   Map,
   MapPin,
   Moon,
@@ -45,6 +47,9 @@ export default function HeaderBar({
   onOpenNotifications,
   theme = 'dark',
   onToggleTheme,
+  authUser = { username: 'viewer', role: 'viewer' },
+  onOpenLogin,
+  onLogout,
 }) {
   const formattedTime = lastUpdated
     ? new Date(lastUpdated).toLocaleTimeString([], {
@@ -171,6 +176,28 @@ export default function HeaderBar({
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
+
+            {authUser?.role === 'admin' ? (
+              <button
+                type="button"
+                onClick={onLogout}
+                title="Sign out of Admin role"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-500/60 bg-emerald-900/70 px-3 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-800"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Admin: {authUser.username}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenLogin}
+                title="Sign in as Admin"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-700/70 bg-emerald-950/50 px-3 text-xs font-medium text-white transition hover:bg-emerald-900"
+              >
+                <Lock className="h-3.5 w-3.5 text-emerald-200" />
+                <span>Viewer &bull; Admin Login</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

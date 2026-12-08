@@ -24,6 +24,7 @@ import WhatIfPage from './components/WhatIfPage';
 import ExportPage from './components/ExportPage';
 import AdminConfigPage from './components/AdminConfigPage';
 import SystemHealthPage from './components/SystemHealthPage';
+import LoginModal from './components/LoginModal';
 import {
   DEFAULT_WEIGHTS,
   aggregateCampusAverage,
@@ -66,6 +67,30 @@ export default function App() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
   const [theme, setTheme] = useState(() => localStorage.getItem('evs_theme') || 'dark');
+  const [authToken, setAuthToken] = useState(() => localStorage.getItem('evs_auth_token') || '');
+  const [authUser, setAuthUser] = useState({ username: 'viewer', role: 'viewer' });
+  const [loginOpen, setLoginOpen] = useState(false);
+
+  useEffect(() => {
+    if (!authToken) {
+      setAuthUser({ username: 'viewer', role: 'viewer' });
+      return;
+    }
+    fetch(`${API_BASE}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.authenticated && data?.user) {
+          setAuthUser(data.user);
+        } else {
+          localStorage.removeItem('evs_auth_token');
+          setAuthToken('');
+          setAuthUser({ username: 'viewer', role: 'viewer' });
+        }
+      })
+      .catch(() => {});
+  }, [authToken]);
 
   useEffect(() => {
     const isDarkMode = theme === 'dark';
@@ -237,48 +262,115 @@ export default function App() {
     return result;
   }, [historyMap, selectedNode]);
 
-  const handleTriggerAnomaly = useCallback((type, nodeId) => {
-    socketRef.current?.emit('trigger_anomaly', { type, nodeId });
+  const handleLogin = useCallback(async (username, password) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) return { error: data.message || 'Login failed.' };
+      localStorage.setItem('evs_auth_token', data.token);
+      setAuthToken(data.token);
+      setAuthUser(data.user);
+      return { user: data.user };
+    } catch {
+      return { error: 'Network error while signing in.' };
+    }
   }, []);
 
-  const handleResetNodes = useCallback(() => {
-    socketRef.current?.emit('reset_nodes');
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem('evs_auth_token');
+    setAuthToken('');
+    setAuthUser({ username: 'viewer', role: 'viewer' });
   }, []);
+
+  const handleTriggerAnomaly = useCallback(
+    (type, nodeId) => {
+      if (authUser.role !== 'admin') {
+        setLoginOpen(true);
+        return;
+      }
+      socketRef.current?.emit('trigger_anomaly', { type, nodeId, token: authToken });
+    },
+    [authToken, authUser.role]
+  );
+
+  const handleResetNodes = useCallback(() => {
+    if (authUser.role !== 'admin') {
+      setLoginOpen(true);
+      return;
+    }
+    socketRef.current?.emit('reset_nodes', { token: authToken });
+  }, [authToken, authUser.role]);
 
   const handleLiveMicNoise = useCallback((payload) => {
     socketRef.current?.emit('live_mic_noise', payload);
   }, []);
 
-  const handleAcknowledgeAlert = useCallback(async (alertId) => {
-    const res = await fetch(`${API_BASE}/api/alerts/${alertId}/acknowledge`, { method: 'POST' });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.activeAlerts) setActiveAlerts(data.activeAlerts);
-      if (data.alertHistory) setAlertHistory(data.alertHistory);
-    }
-  }, []);
+  const authHeaders = useMemo(
+    () => (authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    [authToken]
+  );
 
-  const handleResolveAlert = useCallback(async (alertId) => {
-    const res = await fetch(`${API_BASE}/api/alerts/${alertId}/resolve`, { method: 'POST' });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.activeAlerts) setActiveAlerts(data.activeAlerts);
-      if (data.alertHistory) setAlertHistory(data.alertHistory);
-    }
-  }, []);
+  const handleAcknowledgeAlert = useCallback(
+    async (alertId) => {
+      const res = await fetch(`${API_BASE}/api/alerts/${alertId}/acknowledge`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      if (res.status === 401) {
+        setLoginOpen(true);
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data.activeAlerts) setActiveAlerts(data.activeAlerts);
+        if (data.alertHistory) setAlertHistory(data.alertHistory);
+      }
+    },
+    [authHeaders]
+  );
 
-  const handleUpdateRecommendationStatus = useCallback(async (recId, status) => {
-    const res = await fetch(`${API_BASE}/api/recommendations/${recId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.activeRecommendations) setActiveRecommendations(data.activeRecommendations);
-      if (data.recommendationHistory) setRecommendationHistory(data.recommendationHistory);
-    }
-  }, []);
+  const handleResolveAlert = useCallback(
+    async (alertId) => {
+      const res = await fetch(`${API_BASE}/api/alerts/${alertId}/resolve`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      if (res.status === 401) {
+        setLoginOpen(true);
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data.activeAlerts) setActiveAlerts(data.activeAlerts);
+        if (data.alertHistory) setAlertHistory(data.alertHistory);
+      }
+    },
+    [authHeaders]
+  );
+
+  const handleUpdateRecommendationStatus = useCallback(
+    async (recId, status) => {
+      const res = await fetch(`${API_BASE}/api/recommendations/${recId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ status }),
+      });
+      if (res.status === 401) {
+        setLoginOpen(true);
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data.activeRecommendations) setActiveRecommendations(data.activeRecommendations);
+        if (data.recommendationHistory) setRecommendationHistory(data.recommendationHistory);
+      }
+    },
+    [authHeaders]
+  );
 
   const handleMarkNotifRead = useCallback(async (id) => {
     const res = await fetch(`${API_BASE}/api/notifications/${id}/read`, { method: 'POST' });
@@ -313,62 +405,97 @@ export default function App() {
     return { incident: data.incident };
   }, []);
 
-  const handleUpdateIncidentStatus = useCallback(async (id, status) => {
-    const res = await fetch(`${API_BASE}/api/incidents/${id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
+  const handleUpdateIncidentStatus = useCallback(
+    async (id, status) => {
+      const res = await fetch(`${API_BASE}/api/incidents/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ status }),
+      });
+      if (res.status === 401) {
+        setLoginOpen(true);
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data.incidents) setIncidents(data.incidents);
+      }
+    },
+    [authHeaders]
+  );
+
+  const handleSaveGoals = useCallback(
+    async (nextGoals) => {
+      const res = await fetch(`${API_BASE}/api/goals`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(nextGoals),
+      });
       const data = await res.json();
-      if (data.incidents) setIncidents(data.incidents);
-    }
-  }, []);
+      if (res.status === 401) {
+        setLoginOpen(true);
+        return { error: 'Admin login required.' };
+      }
+      if (!res.ok) return { error: data.message || 'Failed to save goals.' };
+      if (data.goals) setGoals(data.goals);
+      return { goals: data.goals };
+    },
+    [authHeaders]
+  );
 
-  const handleSaveGoals = useCallback(async (nextGoals) => {
-    const res = await fetch(`${API_BASE}/api/goals`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(nextGoals),
-    });
-    const data = await res.json();
-    if (!res.ok) return { error: data.message || 'Failed to save goals.' };
-    if (data.goals) setGoals(data.goals);
-    return { goals: data.goals };
-  }, []);
+  const handleSaveThresholds = useCallback(
+    async (nextThresholds) => {
+      const res = await fetch(`${API_BASE}/api/config/thresholds`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(nextThresholds),
+      });
+      const data = await res.json();
+      if (res.status === 401) {
+        setLoginOpen(true);
+        return { error: 'Admin login required.' };
+      }
+      if (!res.ok) return { error: data.message || 'Failed to save thresholds.' };
+      return { thresholds: data.thresholds };
+    },
+    [authHeaders]
+  );
 
-  const handleSaveThresholds = useCallback(async (nextThresholds) => {
-    const res = await fetch(`${API_BASE}/api/config/thresholds`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(nextThresholds),
-    });
-    const data = await res.json();
-    if (!res.ok) return { error: data.message || 'Failed to save thresholds.' };
-    return { thresholds: data.thresholds };
-  }, []);
+  const handleSaveSimulator = useCallback(
+    async (nextSim) => {
+      const res = await fetch(`${API_BASE}/api/config/simulator`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(nextSim),
+      });
+      const data = await res.json();
+      if (res.status === 401) {
+        setLoginOpen(true);
+        return { error: 'Admin login required.' };
+      }
+      if (!res.ok) return { error: data.message || 'Failed to save simulator config.' };
+      return { simulator: data.simulator };
+    },
+    [authHeaders]
+  );
 
-  const handleSaveSimulator = useCallback(async (nextSim) => {
-    const res = await fetch(`${API_BASE}/api/config/simulator`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(nextSim),
-    });
-    const data = await res.json();
-    if (!res.ok) return { error: data.message || 'Failed to save simulator config.' };
-    return { simulator: data.simulator };
-  }, []);
-
-  const handleSaveLocation = useCallback(async (nodeId, payload) => {
-    const res = await fetch(`${API_BASE}/api/config/locations/${nodeId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) return { error: data.message || 'Failed to update location.' };
-    return { location: data.location };
-  }, []);
+  const handleSaveLocation = useCallback(
+    async (nodeId, payload) => {
+      const res = await fetch(`${API_BASE}/api/config/locations/${nodeId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.status === 401) {
+        setLoginOpen(true);
+        return { error: 'Admin login required.' };
+      }
+      if (!res.ok) return { error: data.message || 'Failed to update location.' };
+      return { location: data.location };
+    },
+    [authHeaders]
+  );
 
   const handleExportCSV = useCallback(
     (nodeOverride) => {
@@ -399,6 +526,15 @@ export default function App() {
         onOpenNotifications={() => setNotifOpen(true)}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        authUser={authUser}
+        onOpenLogin={() => setLoginOpen(true)}
+        onLogout={handleLogout}
+      />
+
+      <LoginModal
+        isOpen={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onLogin={handleLogin}
       />
 
       <NotificationDrawer

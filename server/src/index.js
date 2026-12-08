@@ -12,6 +12,7 @@ import { AnomalyService } from './services/anomalyService.js';
 import { IncidentService } from './services/incidentService.js';
 import { ActivityService } from './services/activityService.js';
 import { AirQualityService } from './services/airQualityService.js';
+import { AuthService, createRequireAdmin } from './services/authService.js';
 
 const PORT = process.env.PORT || 4000;
 
@@ -57,6 +58,8 @@ const anomalyService = new AnomalyService(150);
 const incidentService = new IncidentService(200);
 const activityService = new ActivityService(300, 100);
 const airQualityService = new AirQualityService();
+const authService = new AuthService();
+const requireAdmin = createRequireAdmin(authService);
 
 // Start fetching live regional Air Quality from Open-Meteo (free, no API key)
 airQualityService.startPolling();
@@ -161,6 +164,39 @@ function processTickSideEffects(snapshot, forceNewAlerts = false) {
   };
 }
 
+// Role-Based Authentication Endpoints (Viewer vs Admin)
+app.post('/api/auth/login', (req, res) => {
+  const { username, password } = req.body || {};
+  const result = authService.login(username, password);
+  if (!result) {
+    return res.status(401).json({
+      status: 'error',
+      message: 'Invalid admin username or password.',
+    });
+  }
+  activityService.recordEvent({
+    type: 'config',
+    title: `Admin signed in (${result.user.username})`,
+    message: `Role-based admin session started by ${result.user.username}.`,
+    priority: 'Low',
+  });
+  io.emit('timeline_updated', activityService.getEvents());
+  return res.status(200).json({ status: 'ok', ...result });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  const user = authService.verifyToken(token);
+  if (!user) {
+    return res.status(200).json({
+      authenticated: false,
+      user: { username: 'viewer', role: 'viewer' },
+    });
+  }
+  return res.status(200).json({ authenticated: true, user });
+});
+
 // Feature 10: System Health Monitoring
 app.get('/api/health', (_req, res) => {
   const simCfg = configService.getSimulatorConfig();
@@ -204,16 +240,17 @@ app.get('/api/alerts', (_req, res) => {
   res.status(200).json(alertService.getState());
 });
 
-app.post('/api/alerts/:id/acknowledge', (req, res) => {
+app.post('/api/alerts/:id/acknowledge', requireAdmin, (req, res) => {
   const { id } = req.params;
   const updated = alertService.acknowledgeAlert(id);
   if (!updated) {
     return res.status(404).json({ status: 'error', message: 'Active alert not found.' });
   }
+  updated.acknowledgedBy = req.user.username;
   activityService.recordEvent({
     type: 'acknowledgement',
     title: `Alert acknowledged (${updated.parameter})`,
-    message: `${updated.nodeName} alert marked Acknowledged.`,
+    message: `${updated.nodeName} alert marked Acknowledged by ${req.user.username}.`,
     nodeId: updated.nodeId,
     nodeName: updated.nodeName,
     priority: 'Low',
@@ -224,12 +261,13 @@ app.post('/api/alerts/:id/acknowledge', (req, res) => {
   return res.status(200).json({ status: 'ok', alert: updated, ...state });
 });
 
-app.post('/api/alerts/:id/resolve', (req, res) => {
+app.post('/api/alerts/:id/resolve', requireAdmin, (req, res) => {
   const { id } = req.params;
   const resolved = alertService.resolveAlert(id);
   if (!resolved) {
     return res.status(404).json({ status: 'error', message: 'Active alert not found.' });
   }
+  resolved.resolvedBy = req.user.username;
   // Clear the underlying simulator anomaly so the resolved condition stays resolved
   simulator.clearDomainAnomaly(resolved.nodeId, resolved.domain);
   latestSnapshot = simulator.tick(null, configService.getThresholds(), airQualityService.getLatest());
@@ -237,7 +275,7 @@ app.post('/api/alerts/:id/resolve', (req, res) => {
   activityService.recordEvent({
     type: 'resolution',
     title: `Alert resolved (${resolved.parameter})`,
-    message: `${resolved.nodeName} alert manually resolved.`,
+    message: `${resolved.nodeName} alert manually resolved by ${req.user.username}.`,
     nodeId: resolved.nodeId,
     nodeName: resolved.nodeName,
     priority: 'Low',
@@ -273,7 +311,7 @@ app.get('/api/recommendations', (_req, res) => {
   res.status(200).json(recommendationService.getState());
 });
 
-app.patch('/api/recommendations/:id/status', (req, res) => {
+app.patch('/api/recommendations/:id/status', requireAdmin, (req, res) => {
   const { id } = req.params;
   const { status } = req.body || {};
   if (!VALID_REC_STATUSES.has(status)) {
@@ -346,15 +384,15 @@ app.get('/api/config', (_req, res) => {
   });
 });
 
-app.put('/api/config/thresholds', (req, res) => {
+app.put('/api/config/thresholds', requireAdmin, (req, res) => {
   const result = configService.updateThresholds(req.body);
   if (result.error) {
     return res.status(400).json({ status: 'error', message: result.error });
   }
   activityService.recordEvent({
     type: 'config',
-    title: 'Alert thresholds updated',
-    message: 'Admin updated environmental alert threshold rules.',
+    title: `Alert thresholds updated by ${req.user.username}`,
+    message: `${req.user.username} updated environmental alert threshold rules.`,
     priority: 'Low',
   });
   io.emit('config_updated', {
@@ -366,7 +404,7 @@ app.put('/api/config/thresholds', (req, res) => {
   return res.status(200).json({ status: 'ok', thresholds: result.thresholds });
 });
 
-app.put('/api/config/simulator', (req, res) => {
+app.put('/api/config/simulator', requireAdmin, (req, res) => {
   const result = configService.updateSimulatorConfig(req.body);
   if (result.error) {
     return res.status(400).json({ status: 'error', message: result.error });
@@ -389,7 +427,7 @@ app.put('/api/config/simulator', (req, res) => {
   return res.status(200).json({ status: 'ok', simulator: result.simulator });
 });
 
-app.put('/api/config/locations/:nodeId', (req, res) => {
+app.put('/api/config/locations/:nodeId', requireAdmin, (req, res) => {
   const updated = simulator.updateLocation(req.params.nodeId, req.body || {});
   if (!updated) {
     return res.status(404).json({ status: 'error', message: 'Location not found.' });
@@ -452,7 +490,7 @@ app.post('/api/incidents', (req, res) => {
   return res.status(201).json({ status: 'ok', incident: inc, incidents });
 });
 
-app.patch('/api/incidents/:id/status', (req, res) => {
+app.patch('/api/incidents/:id/status', requireAdmin, (req, res) => {
   const result = incidentService.updateStatus(req.params.id, req.body?.status);
   if (result.error) {
     return res.status(400).json({ status: 'error', message: result.error });
@@ -477,7 +515,7 @@ app.get('/api/goals', (_req, res) => {
   res.status(200).json({ goals: configService.getGoals() });
 });
 
-app.put('/api/goals', (req, res) => {
+app.put('/api/goals', requireAdmin, (req, res) => {
   const result = configService.updateGoals(req.body);
   if (result.error) {
     return res.status(400).json({ status: 'error', message: result.error });
@@ -609,6 +647,12 @@ io.on('connection', (socket) => {
       return;
     }
 
+    const user = authService.verifyToken(payload.token);
+    if (!user || user.role !== 'admin') {
+      socket.emit('simulation_error', { message: 'Admin login required to trigger fault injection.' });
+      return;
+    }
+
     const { type, nodeId } = payload;
     if (!VALID_ANOMALY_TYPES.has(type)) {
       socket.emit('simulation_error', {
@@ -663,7 +707,12 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('reset_nodes', () => {
+  socket.on('reset_nodes', (payload = {}) => {
+    const user = authService.verifyToken(payload?.token);
+    if (!user || user.role !== 'admin') {
+      socket.emit('simulation_error', { message: 'Admin login required to reset nodes.' });
+      return;
+    }
     simulator.setLiveMicNoise('node-1', 0, false);
     simulator.setLiveMicNoise('node-2', 0, false);
     simulator.setLiveMicNoise('node-3', 0, false);
