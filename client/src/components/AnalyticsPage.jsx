@@ -18,8 +18,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-
-const API_BASE = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000';
+import { API_BASE } from '../utils/apiConfig';
 
 const PARAM_CONFIG = [
   { key: 'pm25', label: 'PM2.5', unit: 'µg/m³', color: '#0369A1' },

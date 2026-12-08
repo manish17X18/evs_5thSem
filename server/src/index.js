@@ -20,8 +20,24 @@ const VALID_NODE_IDS = new Set(['all', 'node-1', 'node-2', 'node-3']);
 const VALID_TIMEFRAMES = new Set(['hourly', 'daily', 'weekly']);
 const VALID_REC_STATUSES = new Set(['Pending', 'In Progress', 'Completed']);
 
+const ALLOWED_ORIGINS = [
+  'https://evs-5th-sem.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:4173',
+];
+
 const app = express();
-app.use(cors());
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || ALLOWED_ORIGINS.includes(origin) || origin.endsWith('.vercel.app')) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  })
+);
 app.use(express.json());
 
 const server = http.createServer(app);

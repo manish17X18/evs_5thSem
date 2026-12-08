@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, AlertCircle, CheckCircle2, Cpu, HeartPulse, Info, Wifi } from 'lucide-react';
-
-const API_BASE = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000';
+import { API_BASE } from '../utils/apiConfig';
 
 export default function SystemHealthPage({ isConnected, lastUpdated }) {
   const [health, setHealth] = useState(null);

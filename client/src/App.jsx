@@ -31,8 +31,8 @@ import {
   round2,
 } from './utils/scoring';
 import { exportReadingsToCSV } from './utils/csvExport';
+import { API_BASE } from './utils/apiConfig';
 
-const API_BASE = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000';
 const MAX_HISTORY_PER_NODE = 100;
 const CHART_POINTS = 25;
 

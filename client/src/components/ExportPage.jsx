@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Download, FileSpreadsheet } from 'lucide-react';
-
-const API_BASE = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000';
+import { API_BASE } from '../utils/apiConfig';
 
 export default function ExportPage() {
   const [dataset, setDataset] = useState('telemetry');
