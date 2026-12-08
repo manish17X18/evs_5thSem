@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import HeaderBar from './components/HeaderBar';
+import Sidebar from './components/Sidebar';
 import NotificationDrawer from './components/NotificationDrawer';
 import GlobalAlertBanner from './components/GlobalAlertBanner';
 import CampusOverview from './components/CampusOverview';
@@ -70,6 +71,14 @@ export default function App() {
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('evs_auth_token') || '');
   const [authUser, setAuthUser] = useState({ username: 'viewer', role: 'viewer' });
   const [loginOpen, setLoginOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem('evs_sidebar_collapsed') === 'true'
+  );
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem('evs_sidebar_collapsed', String(sidebarCollapsed));
+  }, [sidebarCollapsed]);
 
   useEffect(() => {
     if (!authToken) {
@@ -511,50 +520,60 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <HeaderBar
+    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+      <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        selectedNode={selectedNode}
-        onSelectNode={setSelectedNode}
-        isConnected={isConnected}
-        lastUpdated={lastUpdated}
-        onExportCSV={() => handleExportCSV(selectedNode)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
         activeAlertCount={activeAlerts.length}
         pendingRecCount={activeRecommendations.length}
-        unreadNotifCount={unreadNotifCount}
-        onOpenNotifications={() => setNotifOpen(true)}
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-        authUser={authUser}
-        onOpenLogin={() => setLoginOpen(true)}
-        onLogout={handleLogout}
       />
 
-      <LoginModal
-        isOpen={loginOpen}
-        onClose={() => setLoginOpen(false)}
-        onLogin={handleLogin}
-      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <HeaderBar
+          selectedNode={selectedNode}
+          onSelectNode={setSelectedNode}
+          isConnected={isConnected}
+          lastUpdated={lastUpdated}
+          onExportCSV={() => handleExportCSV(selectedNode)}
+          unreadNotifCount={unreadNotifCount}
+          onOpenNotifications={() => setNotifOpen(true)}
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          authUser={authUser}
+          onOpenLogin={() => setLoginOpen(true)}
+          onLogout={handleLogout}
+          onToggleMobileMenu={() => setMobileMenuOpen((o) => !o)}
+          onToggleDesktopSidebar={() => setSidebarCollapsed((c) => !c)}
+        />
 
-      <NotificationDrawer
-        isOpen={notifOpen}
-        onClose={() => setNotifOpen(false)}
-        notifications={notifications}
-        onMarkRead={handleMarkNotifRead}
-        onMarkAllRead={handleMarkAllNotifsRead}
-        onClearAll={handleClearNotifs}
-      />
+        <LoginModal
+          isOpen={loginOpen}
+          onClose={() => setLoginOpen(false)}
+          onLogin={handleLogin}
+        />
 
-      <GlobalAlertBanner
-        alerts={activeAlerts}
-        selectedNode={selectedNode}
-        onViewNode={handleViewNode}
-        onDismiss={handleAcknowledgeAlert}
-        onResolve={handleResolveAlert}
-      />
+        <NotificationDrawer
+          isOpen={notifOpen}
+          onClose={() => setNotifOpen(false)}
+          notifications={notifications}
+          onMarkRead={handleMarkNotifRead}
+          onMarkAllRead={handleMarkAllNotifsRead}
+          onClearAll={handleClearNotifs}
+        />
 
-      <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6">
+        <GlobalAlertBanner
+          alerts={activeAlerts}
+          selectedNode={selectedNode}
+          onViewNode={handleViewNode}
+          onDismiss={handleAcknowledgeAlert}
+          onResolve={handleResolveAlert}
+        />
+
+        <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-6 px-4 py-6 sm:px-6">
         {activeTab === 'overview' && (
           <>
             <CampusOverview
@@ -720,7 +739,8 @@ export default function App() {
         {activeTab === 'health' && (
           <SystemHealthPage isConnected={isConnected} lastUpdated={lastUpdated} />
         )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
