@@ -8,21 +8,32 @@ export class AlertService {
     this.maxHistory = maxHistory;
     this.activeAlerts = new Map(); // dedupKey -> alert object
     this.alertHistory = []; // resolved alerts (most recent first)
+    this.resolvedCooldowns = new Map(); // dedupKey -> timestamp of manual resolve
   }
 
   /**
    * Reconcile current tick alerts against activeAlerts:
    * - Updates existing Active/Acknowledged alerts in-place (deduplication)
-   * - Creates new Active alerts for new breaches
+   * - Creates new Active alerts for new breaches (unless recently manually resolved)
    * - Auto-resolves active alerts whose conditions returned to normal
    */
-  reconcileTickAlerts(rawAlerts, timestamp = new Date().toISOString()) {
+  reconcileTickAlerts(rawAlerts, timestamp = new Date().toISOString(), forceNew = false) {
     const currentKeys = new Set();
     let changed = false;
+    const nowMs = Date.now();
 
     for (const raw of rawAlerts || []) {
       const key = raw.dedupKey || `${raw.nodeId}:${raw.domain}`;
       currentKeys.add(key);
+
+      if (forceNew) {
+        this.resolvedCooldowns.delete(key);
+      } else {
+        const resolvedAtMs = this.resolvedCooldowns.get(key);
+        if (resolvedAtMs && nowMs - resolvedAtMs < 30000) {
+          continue;
+        }
+      }
 
       const existing = this.activeAlerts.get(key);
       if (existing) {
@@ -93,6 +104,7 @@ export class AlertService {
     for (const [key, alert] of this.activeAlerts.entries()) {
       if (alert.id === id) {
         const now = new Date().toISOString();
+        this.resolvedCooldowns.set(key, Date.now());
         return this._moveToHistory(key, alert, now, false);
       }
     }

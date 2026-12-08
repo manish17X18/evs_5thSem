@@ -15,8 +15,10 @@ import {
   Lightbulb,
   Map,
   MapPin,
+  Moon,
   Settings,
   ShieldAlert,
+  Sun,
   Target,
   Wifi,
   WifiOff,
@@ -41,6 +43,8 @@ export default function HeaderBar({
   pendingRecCount = 0,
   unreadNotifCount = 0,
   onOpenNotifications,
+  theme = 'dark',
+  onToggleTheme,
 }) {
   const formattedTime = lastUpdated
     ? new Date(lastUpdated).toLocaleTimeString([], {
@@ -111,8 +115,8 @@ export default function HeaderBar({
 
             <div
               className={`flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-medium tabular-nums ${isConnected
-                  ? 'border-emerald-600/60 bg-emerald-950/40 text-emerald-100'
-                  : 'border-red-400/60 bg-red-950/60 text-red-100'
+                ? 'border-emerald-600/60 bg-emerald-950/40 text-emerald-100'
+                : 'border-red-400/60 bg-red-950/60 text-red-100'
                 }`}
               title={`Last packet received at ${formattedTime}`}
             >
@@ -157,6 +161,16 @@ export default function HeaderBar({
               <Download className="h-4 w-4 text-emerald-200" />
               <span>Export CSV</span>
             </button>
+
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label="Toggle Dark or Light Theme"
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-emerald-700/70 bg-emerald-950/50 text-emerald-100 transition hover:bg-emerald-900"
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
           </div>
         </div>
       </div>
@@ -175,8 +189,8 @@ export default function HeaderBar({
               type="button"
               onClick={() => onSelectTab(item.id)}
               className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition ${isActive
-                  ? 'border-[#1B4332] text-[#1B4332]'
-                  : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                ? 'border-[#1B4332] text-[#1B4332] dark:border-emerald-400 dark:text-emerald-300'
+                : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-slate-200'
                 }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -184,8 +198,8 @@ export default function HeaderBar({
               {item.badge > 0 && (
                 <span
                   className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${item.id === 'alerts'
-                      ? 'bg-red-700 text-white'
-                      : 'bg-amber-600 text-white'
+                    ? 'bg-red-700 text-white'
+                    : 'bg-amber-600 text-white'
                     }`}
                 >
                   {item.badge}

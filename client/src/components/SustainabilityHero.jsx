@@ -22,6 +22,7 @@ export default function SustainabilityHero({
   weights,
   onWeightsChange,
   onResetWeights,
+  isDark = false,
 }) {
   const [slidersOpen, setSlidersOpen] = useState(false);
   const status = getStatusInfo(indexScore);
@@ -67,7 +68,7 @@ export default function SustainabilityHero({
               cx={size / 2}
               cy={size / 2}
               r={radius}
-              stroke="#E2E8F0"
+              stroke={isDark ? '#1E2D3A' : '#E2E8F0'}
               strokeWidth={strokeWidth}
               fill="transparent"
             />

@@ -7,6 +7,7 @@ export default function GlobalAlertBanner({
   selectedNode,
   onViewNode,
   onDismiss,
+  onResolve,
 }) {
   if (!alerts || alerts.length === 0) return null;
 
@@ -78,10 +79,20 @@ export default function GlobalAlertBanner({
               <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           )}
+          {onResolve && (
+            <button
+              type="button"
+              onClick={() => onResolve(primaryAlert.id)}
+              className="rounded bg-[#1B4332] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-900"
+            >
+              Resolve
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onDismiss(primaryAlert.id)}
-            aria-label="Dismiss notification"
+            aria-label="Acknowledge notification"
+            title="Acknowledge"
             className="rounded p-1 opacity-75 transition hover:bg-white/70 hover:opacity-100"
           >
             <X className="h-4 w-4" />

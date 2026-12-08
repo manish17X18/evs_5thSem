@@ -11,6 +11,7 @@ import { ConfigService } from './services/configService.js';
 import { AnomalyService } from './services/anomalyService.js';
 import { IncidentService } from './services/incidentService.js';
 import { ActivityService } from './services/activityService.js';
+import { AirQualityService } from './services/airQualityService.js';
 
 const PORT = process.env.PORT || 4000;
 
@@ -39,15 +40,19 @@ const configService = new ConfigService();
 const anomalyService = new AnomalyService(150);
 const incidentService = new IncidentService(200);
 const activityService = new ActivityService(300, 100);
+const airQualityService = new AirQualityService();
+
+// Start fetching live regional Air Quality from Open-Meteo (free, no API key)
+airQualityService.startPolling();
 
 // Seed 15 historical ticks so charts & analytics have immediate context on first load
 simulator.seedHistory(15);
 
-let latestSnapshot = simulator.tick(null, configService.getThresholds());
+let latestSnapshot = simulator.tick(null, configService.getThresholds(), airQualityService.getLatest());
 alertService.reconcileTickAlerts(latestSnapshot.alerts, latestSnapshot.timestamp);
 recommendationService.evaluatePackets(latestSnapshot.packets, latestSnapshot.timestamp);
 
-function processTickSideEffects(snapshot) {
+function processTickSideEffects(snapshot, forceNewAlerts = false) {
   const prevActiveIds = new Set(alertService.getActiveAlerts().map((a) => a.id));
   const prevRecIds = new Set(
     recommendationService.getActiveRecommendations().map((r) => r.id)
@@ -55,7 +60,8 @@ function processTickSideEffects(snapshot) {
 
   const alertState = alertService.reconcileTickAlerts(
     snapshot.alerts,
-    snapshot.timestamp
+    snapshot.timestamp,
+    forceNewAlerts
   );
   const recState = recommendationService.evaluatePackets(
     snapshot.packets,
@@ -151,6 +157,7 @@ app.get('/api/health', (_req, res) => {
     isSimulatedTelemetry: true,
     connectedClients: io.engine.clientsCount,
     bufferCapacityPerNode: 100,
+    airQualityApi: airQualityService.getLatest(),
     lastTelemetryTimestamp: latestSnapshot.timestamp,
     timestamp: new Date().toISOString(),
   });
@@ -207,6 +214,10 @@ app.post('/api/alerts/:id/resolve', (req, res) => {
   if (!resolved) {
     return res.status(404).json({ status: 'error', message: 'Active alert not found.' });
   }
+  // Clear the underlying simulator anomaly so the resolved condition stays resolved
+  simulator.clearDomainAnomaly(resolved.nodeId, resolved.domain);
+  latestSnapshot = simulator.tick(null, configService.getThresholds(), airQualityService.getLatest());
+
   activityService.recordEvent({
     type: 'resolution',
     title: `Alert resolved (${resolved.parameter})`,
@@ -217,7 +228,15 @@ app.post('/api/alerts/:id/resolve', (req, res) => {
   });
   const state = alertService.getState();
   io.emit('alerts_updated', state);
-  io.emit('timeline_updated', activityService.getEvents());
+  io.emit('sensor_update', {
+    nodes: latestSnapshot.packets,
+    ...state,
+    ...recommendationService.getState(),
+    anomalies: anomalyService.getAnomalies(),
+    notifications: activityService.getNotifications(),
+    timeline: activityService.getEvents(),
+    timestamp: latestSnapshot.timestamp,
+  });
   return res.status(200).json({ status: 'ok', alert: resolved, ...state });
 });
 
@@ -589,8 +608,33 @@ io.on('connection', (socket) => {
 
     const result = simulator.triggerAnomaly(type, nodeId);
     if (result) {
-      latestSnapshot = simulator.tick(null, configService.getThresholds());
-      const sideEffects = processTickSideEffects(latestSnapshot);
+      latestSnapshot = simulator.tick(null, configService.getThresholds(), airQualityService.getLatest());
+      const sideEffects = processTickSideEffects(latestSnapshot, true);
+      io.emit('sensor_update', {
+        nodes: latestSnapshot.packets,
+        ...sideEffects.alertState,
+        ...sideEffects.recState,
+        anomalies: sideEffects.anomalies,
+        notifications: sideEffects.notifications,
+        timeline: sideEffects.timeline,
+        timestamp: latestSnapshot.timestamp,
+      });
+    }
+  });
+
+  socket.on('live_mic_noise', (payload = {}) => {
+    const { nodeId, noise_db, active = true } = payload || {};
+    if (nodeId !== undefined && nodeId !== null && !VALID_NODE_IDS.has(nodeId)) {
+      return;
+    }
+    const db = Number(noise_db);
+    if (active && (!Number.isFinite(db) || db < 20 || db > 120)) {
+      return;
+    }
+    const res = simulator.setLiveMicNoise(nodeId, db, active);
+    if (res && active) {
+      latestSnapshot = simulator.tick(null, configService.getThresholds(), airQualityService.getLatest());
+      const sideEffects = processTickSideEffects(latestSnapshot, false);
       io.emit('sensor_update', {
         nodes: latestSnapshot.packets,
         ...sideEffects.alertState,
@@ -604,8 +648,11 @@ io.on('connection', (socket) => {
   });
 
   socket.on('reset_nodes', () => {
+    simulator.setLiveMicNoise('node-1', 0, false);
+    simulator.setLiveMicNoise('node-2', 0, false);
+    simulator.setLiveMicNoise('node-3', 0, false);
     simulator.resetNodes();
-    latestSnapshot = simulator.tick(null, configService.getThresholds());
+    latestSnapshot = simulator.tick(null, configService.getThresholds(), airQualityService.getLatest());
     alertService.resolveAll(latestSnapshot.timestamp);
     const sideEffects = processTickSideEffects(latestSnapshot);
     io.emit('sensor_update', {
@@ -635,7 +682,7 @@ function scheduleTickLoop() {
   if (!simCfg.running) return;
 
   tickTimer = setInterval(() => {
-    latestSnapshot = simulator.tick(null, configService.getThresholds());
+    latestSnapshot = simulator.tick(null, configService.getThresholds(), airQualityService.getLatest());
     const sideEffects = processTickSideEffects(latestSnapshot);
     io.emit('sensor_update', {
       nodes: latestSnapshot.packets,

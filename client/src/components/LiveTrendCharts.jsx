@@ -43,8 +43,12 @@ function ChartCard({
   unit,
   color,
   gradientId,
+  isDark,
 }) {
   const stats = computeStats(data, dataKey);
+  const gridColor = isDark ? '#1E2D3A' : '#E2E8F0';
+  const tickColor = isDark ? '#94A3B8' : '#64748B';
+  const axisColor = isDark ? '#2C3F50' : '#CBD5E1';
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -65,40 +69,44 @@ function ChartCard({
           <AreaChart data={data} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor={color} stopOpacity={0.18} />
+                <stop offset="5%" stopColor={color} stopOpacity={isDark ? 0.28 : 0.18} />
                 <stop offset="95%" stopColor={color} stopOpacity={0.01} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+            <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
             <XAxis
               dataKey="timeLabel"
-              tick={{ fill: '#64748B', fontSize: 10 }}
+              tick={{ fill: tickColor, fontSize: 10 }}
               tickLine={false}
-              axisLine={{ stroke: '#CBD5E1' }}
+              axisLine={{ stroke: axisColor }}
               minTickGap={22}
             />
             <YAxis
-              tick={{ fill: '#64748B', fontSize: 10 }}
+              tick={{ fill: tickColor, fontSize: 10 }}
               tickLine={false}
               axisLine={false}
             />
             <Tooltip
               contentStyle={{
-                backgroundColor: '#FFFFFF',
-                borderColor: '#E2E8F0',
+                backgroundColor: isDark ? '#0D151C' : '#FFFFFF',
+                borderColor: isDark ? '#2C3F50' : '#E2E8F0',
                 borderRadius: '0.5rem',
                 fontSize: '12px',
-                color: '#0F172A',
+                color: isDark ? '#F8FAFC' : '#0F172A',
               }}
               formatter={(value, name) => [`${Number(value).toFixed(1)} ${unit}`, name]}
-              labelStyle={{ color: '#475569', marginBottom: '2px', fontWeight: 600 }}
+              labelStyle={{
+                color: isDark ? '#94A3B8' : '#475569',
+                marginBottom: '2px',
+                fontWeight: 600,
+              }}
             />
             {secondaryKey && (
               <Legend
                 verticalAlign="top"
                 height={24}
                 iconType="line"
-                wrapperStyle={{ fontSize: '11px', color: '#475569' }}
+                wrapperStyle={{ fontSize: '11px', color: tickColor }}
               />
             )}
             <Area
@@ -129,12 +137,12 @@ function ChartCard({
   );
 }
 
-export default function LiveTrendCharts({ chartData, selectedLocationLabel }) {
+export default function LiveTrendCharts({ chartData, selectedLocationLabel, isDark = false }) {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <TrendingUp className="h-4 w-4 text-[#1B4332]" />
+          <TrendingUp className="h-4 w-4 text-[#1B4332] dark:text-emerald-400" />
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
             Historical Trends (Last 25 Readings) &mdash; {selectedLocationLabel}
           </h2>
@@ -151,10 +159,11 @@ export default function LiveTrendCharts({ chartData, selectedLocationLabel }) {
           primaryName="PM2.5"
           secondaryKey="pm10"
           secondaryName="PM10"
-          secondaryColor="#64748B"
+          secondaryColor={isDark ? '#94A3B8' : '#64748B'}
           unit="µg/m³"
-          color="#0369A1"
+          color={isDark ? '#38BDF8' : '#0369A1'}
           gradientId="ecoAirGrad"
+          isDark={isDark}
         />
         <ChartCard
           title="Noise Level"
@@ -162,8 +171,9 @@ export default function LiveTrendCharts({ chartData, selectedLocationLabel }) {
           data={chartData}
           dataKey="noise_db"
           unit="dB"
-          color="#B45309"
+          color={isDark ? '#FBBF24' : '#B45309'}
           gradientId="ecoNoiseGrad"
+          isDark={isDark}
         />
         <ChartCard
           title="Energy Consumption"
@@ -171,8 +181,9 @@ export default function LiveTrendCharts({ chartData, selectedLocationLabel }) {
           data={chartData}
           dataKey="energy_kwh"
           unit="kWh"
-          color="#4338CA"
+          color={isDark ? '#818CF8' : '#4338CA'}
           gradientId="ecoEnergyGrad"
+          isDark={isDark}
         />
         <ChartCard
           title="Waste Bin Fill Level"
@@ -180,8 +191,9 @@ export default function LiveTrendCharts({ chartData, selectedLocationLabel }) {
           data={chartData}
           dataKey="waste_fill_pct"
           unit="%"
-          color="#15803D"
+          color={isDark ? '#34D399' : '#15803D'}
           gradientId="ecoWasteGrad"
+          isDark={isDark}
         />
       </div>
     </section>

@@ -53,9 +53,13 @@ export default function SystemHealthPage({ isConnected, lastUpdated }) {
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            <strong>Virtual Simulator Notice:</strong> Sensor readings are produced by an in-process
-            Node.js software simulator, not physical IoT hardware. Health metrics below reflect
-            software service &amp; WebSocket status.
+            <strong>Hybrid Telemetry Notice:</strong> Air Quality (PM2.5 &amp; PM10) and Ambient
+            Temperature (used for the Energy HVAC model) are fetched live from{' '}
+            <strong>Open-Meteo API</strong> (
+            {health?.airQualityApi?.status === 'live'
+              ? `Live: PM2.5 ${health.airQualityApi.pm25} µg/m³, PM10 ${health.airQualityApi.pm10} µg/m³, Temp ${health.airQualityApi.temperatureC}°C`
+              : 'Fallback simulated mode'}
+            ), while Noise (or Live Browser Mic) and Waste are simulated by the Node.js Digital Twin.
           </span>
         </div>
 

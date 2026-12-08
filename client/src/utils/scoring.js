@@ -141,6 +141,15 @@ export function aggregateCampusAverage(nodes) {
     nodeId: 'all',
     nodeName: 'All Nodes (Campus Average)',
     timestamp: nodes[0].timestamp,
+    airSource: nodes.some((n) => n.airSource === 'Open-Meteo Live API')
+      ? 'Open-Meteo Live API'
+      : 'Simulated',
+    energySource: nodes.some((n) => n.energySource === 'Weather + Schedule Model')
+      ? 'Weather + Schedule Model'
+      : 'Simulated',
+    noiseSource: nodes.some((n) => n.noiseSource === 'Live Microphone')
+      ? 'Live Microphone'
+      : 'Schedule Profile',
     pm25: round2(sum.pm25 / count),
     pm10: round2(sum.pm10 / count),
     gas_ppm: round2(sum.gas_ppm / count),

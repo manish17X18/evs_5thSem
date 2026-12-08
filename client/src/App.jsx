@@ -65,6 +65,15 @@ export default function App() {
   });
   const [lastUpdated, setLastUpdated] = useState(null);
   const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
+  const [theme, setTheme] = useState(() => localStorage.getItem('evs_theme') || 'dark');
+
+  useEffect(() => {
+    const isDarkMode = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDarkMode);
+    localStorage.setItem('evs_theme', theme);
+  }, [theme]);
+
+  const isDark = theme === 'dark';
 
   useEffect(() => {
     const socket = io(API_BASE, {
@@ -236,6 +245,10 @@ export default function App() {
     socketRef.current?.emit('reset_nodes');
   }, []);
 
+  const handleLiveMicNoise = useCallback((payload) => {
+    socketRef.current?.emit('live_mic_noise', payload);
+  }, []);
+
   const handleAcknowledgeAlert = useCallback(async (alertId) => {
     const res = await fetch(`${API_BASE}/api/alerts/${alertId}/acknowledge`, { method: 'POST' });
     if (res.ok) {
@@ -384,6 +397,8 @@ export default function App() {
         pendingRecCount={activeRecommendations.length}
         unreadNotifCount={unreadNotifCount}
         onOpenNotifications={() => setNotifOpen(true)}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
 
       <NotificationDrawer
@@ -400,6 +415,7 @@ export default function App() {
         selectedNode={selectedNode}
         onViewNode={handleViewNode}
         onDismiss={handleAcknowledgeAlert}
+        onResolve={handleResolveAlert}
       />
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6">
@@ -424,6 +440,7 @@ export default function App() {
                   weights={weights}
                   onWeightsChange={setWeights}
                   onResetWeights={() => setWeights(DEFAULT_WEIGHTS)}
+                  isDark={isDark}
                 />
               </div>
               <div className="lg:col-span-8">
@@ -434,6 +451,7 @@ export default function App() {
             <LiveTrendCharts
               chartData={chartData}
               selectedLocationLabel={currentData?.nodeName || 'All Nodes (Campus Average)'}
+              isDark={isDark}
             />
 
             <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -460,6 +478,7 @@ export default function App() {
             <SimulationControls
               onTriggerAnomaly={handleTriggerAnomaly}
               onResetNodes={handleResetNodes}
+              onLiveMicNoise={handleLiveMicNoise}
               selectedNode={selectedNode}
               isConnected={isConnected}
             />
@@ -478,7 +497,7 @@ export default function App() {
         )}
 
         {activeTab === 'analytics' && (
-          <AnalyticsPage historyMap={historyMap} latestNodes={latestNodes} />
+          <AnalyticsPage historyMap={historyMap} latestNodes={latestNodes} isDark={isDark} />
         )}
 
         {activeTab === 'alerts' && (

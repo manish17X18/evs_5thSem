@@ -30,7 +30,16 @@ const PARAM_CONFIG = [
   { key: 'waste_fill_pct', label: 'Waste Fill', unit: '%', color: '#15803D' },
 ];
 
-export default function AnalyticsPage({ historyMap, latestNodes }) {
+export default function AnalyticsPage({ historyMap, latestNodes, isDark = false }) {
+  const gridColor = isDark ? '#1E2D3A' : '#E2E8F0';
+  const tickColor = isDark ? '#94A3B8' : '#64748B';
+  const tooltipStyle = {
+    backgroundColor: isDark ? '#0D151C' : '#FFFFFF',
+    borderColor: isDark ? '#2C3F50' : '#E2E8F0',
+    borderRadius: '0.5rem',
+    fontSize: '12px',
+    color: isDark ? '#F8FAFC' : '#0F172A',
+  };
   const [timeframe, setTimeframe] = useState('hourly');
   const [locationFilter, setLocationFilter] = useState('all');
   const [analytics, setAnalytics] = useState(null);
@@ -217,15 +226,15 @@ export default function AnalyticsPage({ historyMap, latestNodes }) {
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={comparisonBarData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                    <XAxis dataKey="name" tick={{ fill: '#475569', fontSize: 11 }} />
-                    <YAxis tick={{ fill: '#475569', fontSize: 11 }} />
-                    <Tooltip />
-                    <Legend wrapperStyle={{ fontSize: '11px' }} />
-                    <Bar dataKey="Sustainability" fill="#1B4332" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="PM25" name="PM2.5 (µg/m³)" fill="#0369A1" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Noise" name="Noise (dB)" fill="#B45309" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Waste" name="Waste (%)" fill="#15803D" radius={[4, 4, 0, 0]} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                    <XAxis dataKey="name" tick={{ fill: tickColor, fontSize: 11 }} />
+                    <YAxis tick={{ fill: tickColor, fontSize: 11 }} />
+                    <Tooltip contentStyle={tooltipStyle} />
+                    <Legend wrapperStyle={{ fontSize: '11px', color: tickColor }} />
+                    <Bar dataKey="Sustainability" fill={isDark ? '#34D399' : '#1B4332'} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="PM25" name="PM2.5 (µg/m³)" fill={isDark ? '#38BDF8' : '#0369A1'} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Noise" name="Noise (dB)" fill={isDark ? '#FBBF24' : '#B45309'} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Waste" name="Waste (%)" fill={isDark ? '#2DD4BF' : '#15803D'} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -331,14 +340,14 @@ export default function AnalyticsPage({ historyMap, latestNodes }) {
                   <div className="h-40 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={lineSeriesData} margin={{ top: 4, right: 6, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                        <XAxis dataKey="timeLabel" tick={{ fontSize: 10, fill: '#64748B' }} minTickGap={22} />
-                        <YAxis tick={{ fontSize: 10, fill: '#64748B' }} />
-                        <Tooltip formatter={(v) => [`${Number(v).toFixed(1)} ${param.unit}`, param.label]} />
+                        <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                        <XAxis dataKey="timeLabel" tick={{ fontSize: 10, fill: tickColor }} minTickGap={22} />
+                        <YAxis tick={{ fontSize: 10, fill: tickColor }} />
+                        <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${Number(v).toFixed(1)} ${param.unit}`, param.label]} />
                         <Line
                           type="monotone"
                           dataKey={param.key}
-                          stroke={param.color}
+                          stroke={isDark && param.color === '#475569' ? '#CBD5E1' : param.color}
                           strokeWidth={2}
                           dot={false}
                           isAnimationActive={false}

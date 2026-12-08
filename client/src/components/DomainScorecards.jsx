@@ -20,6 +20,10 @@ export default function DomainScorecards({ currentData }) {
       title: 'Air Quality',
       score: scores.airScore,
       icon: Wind,
+      sourceBadge:
+        currentData.airSource === 'Open-Meteo Live API'
+          ? 'Open-Meteo Live API'
+          : 'Simulated',
       primaryMetric: `${currentData.pm25.toFixed(1)} µg/m³`,
       primaryLabel: 'PM2.5 Concentration',
       details: [
@@ -33,6 +37,7 @@ export default function DomainScorecards({ currentData }) {
       title: 'Noise Level',
       score: scores.noiseScore,
       icon: Volume2,
+      sourceBadge: currentData.noiseSource || 'Schedule Profile',
       primaryMetric: `${currentData.noise_db.toFixed(1)} dB`,
       primaryLabel: 'Ambient Sound',
       details: [
@@ -46,6 +51,7 @@ export default function DomainScorecards({ currentData }) {
       title: 'Energy Consumption',
       score: scores.energyScore,
       icon: Zap,
+      sourceBadge: currentData.energySource || 'Simulated',
       primaryMetric: `${currentData.energy_kwh.toFixed(1)} kWh`,
       primaryLabel: 'Active Power Load',
       details: [
@@ -89,7 +95,22 @@ export default function DomainScorecards({ currentData }) {
                   <Icon className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">{card.title}</h3>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-sm font-semibold text-slate-900">{card.title}</h3>
+                    {card.sourceBadge && (
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          card.sourceBadge === 'Open-Meteo Live API' ||
+                          card.sourceBadge === 'Live Microphone' ||
+                          card.sourceBadge === 'Weather + Schedule Model'
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {card.sourceBadge}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-500">{card.primaryLabel}</p>
                 </div>
               </div>
